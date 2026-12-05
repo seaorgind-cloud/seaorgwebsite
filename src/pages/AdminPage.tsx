@@ -41,6 +41,11 @@ import {
   downloadDonationReceipt,
 } from '../utils/donationReceiptService';
 import {
+  formatRegistrationDeadline,
+  isEventRegistrationClosed,
+  splitIsoDateTime,
+} from '../utils/eventUtils';
+import {
   getFacebookConfig,
   saveFacebookConfig,
   getFacebookPostLogs,
@@ -320,6 +325,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [eventDate, setEventDate] = useState('');
   const [eventStartTime, setEventStartTime] = useState('10:00');
   const [eventEndTime, setEventEndTime] = useState('13:00');
+  const [eventRegDeadlineDate, setEventRegDeadlineDate] = useState('');
+  const [eventRegDeadlineTime, setEventRegDeadlineTime] = useState('23:59');
   const [eventLocation, setEventLocation] = useState('');
   const [eventImageUrl, setEventImageUrl] = useState('');
   const [eventDescription, setEventDescription] = useState('');
@@ -607,6 +614,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEventDate('');
     setEventStartTime('10:00');
     setEventEndTime('13:00');
+    setEventRegDeadlineDate('');
+    setEventRegDeadlineTime('23:59');
     setEventLocation('');
     setEventImageUrl('');
     setEventDescription('');
@@ -623,6 +632,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const parsedTimes = parseTimeRangeTo24h(evt.time || '');
     setEventStartTime(parsedTimes.start);
     setEventEndTime(parsedTimes.end);
+    const parsedDeadline = splitIsoDateTime(evt.registrationDeadline);
+    setEventRegDeadlineDate(parsedDeadline.date);
+    setEventRegDeadlineTime(parsedDeadline.time);
     setEventLocation(evt.location);
     setEventImageUrl(evt.imageUrl);
     setEventDescription(evt.description);
@@ -640,6 +652,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const eventId = editingEventId || `evt-${Date.now()}`;
     const formattedDate = eventDate ? formatDateToReadable(eventDate) : 'Upcoming Date';
     const formattedTime = formatTimeRange(eventStartTime, eventEndTime);
+    const registrationDeadline = eventRegDeadlineDate
+      ? `${eventRegDeadlineDate}T${eventRegDeadlineTime || '23:59'}`
+      : undefined;
 
     const newEvent: EventItem = {
       id: eventId,
@@ -648,6 +663,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       category: eventCategory,
       date: formattedDate,
       time: formattedTime,
+      registrationDeadline,
       location: eventLocation.trim() || 'Online Live Stream',
       isOnline:
         eventLocation.toLowerCase().includes('online') ||
@@ -1659,6 +1675,57 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       />
                     </div>
 
+                    <div className="md:col-span-2 p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <label className="text-xs font-bold uppercase tracking-wider text-[#0A224E] flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#FF6600]" />
+                            <span>Registration Cutoff Date &amp; Time (Optional)</span>
+                          </label>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            If set, public registration closes automatically after this date &amp; time. Leave blank to keep open.
+                          </p>
+                        </div>
+                        {eventRegDeadlineDate && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEventRegDeadlineDate('');
+                              setEventRegDeadlineTime('23:59');
+                            }}
+                            className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Clear Cutoff
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">
+                            Last Registration Date
+                          </span>
+                          <input
+                            type="date"
+                            value={eventRegDeadlineDate}
+                            onChange={(e) => setEventRegDeadlineDate(e.target.value)}
+                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs text-[#0A224E]"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">
+                            Cutoff Time
+                          </span>
+                          <input
+                            type="time"
+                            value={eventRegDeadlineTime}
+                            disabled={!eventRegDeadlineDate}
+                            onChange={(e) => setEventRegDeadlineTime(e.target.value)}
+                            className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs text-[#0A224E] disabled:opacity-50"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="md:col-span-2">
                       <ImageUploadField
                         label="Event Banner Image *"
@@ -1768,6 +1835,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 {evt.title}
                               </h4>
                               <p className="text-[11px] text-slate-500 truncate">{evt.location}</p>
+                              {evt.registrationDeadline && (
+                                <p
+                                  className={`text-[10px] font-bold mt-0.5 ${
+                                    isEventRegistrationClosed(evt)
+                                      ? 'text-rose-600'
+                                      : 'text-amber-700'
+                                  }`}
+                                >
+                                  {isEventRegistrationClosed(evt)
+                                    ? `Registration Closed (${formatRegistrationDeadline(evt.registrationDeadline)})`
+                                    : `Reg. closes: ${formatRegistrationDeadline(evt.registrationDeadline)}`}
+                                </p>
+                              )}
                               <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-extrabold text-[#0063C6]">
                                   <Users className="w-3 h-3" />

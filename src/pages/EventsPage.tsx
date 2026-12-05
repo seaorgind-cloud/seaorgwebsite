@@ -6,6 +6,10 @@ import { TicketPassModal } from '../components/TicketPassModal';
 import { MemberAuthGate } from '../components/MemberAuthGate';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
+  formatRegistrationDeadline,
+  isEventRegistrationClosed,
+} from '../utils/eventUtils';
+import {
   Calendar,
   Clock,
   MapPin,
@@ -138,6 +142,15 @@ export const EventsPage: React.FC<EventsPageProps> = ({
     e.preventDefault();
     if (!selectedEvent) return;
 
+    if (isEventRegistrationClosed(selectedEvent)) {
+      onShowToast(
+        'Registration Closed',
+        `Registration for "${selectedEvent.title}" closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
+        'error'
+      );
+      return;
+    }
+
     if (regMode === 'member' && (!isMember || !currentUser)) {
       onShowToast(
         'Membership Required',
@@ -264,14 +277,32 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                     <span className="flex items-center gap-1.5">
                       <MapPin className="w-4 h-4 text-[#0063C6]" /> {featuredEvent.location}
                     </span>
+                    {featuredEvent.registrationDeadline && (
+                      <span
+                        className={`flex items-center gap-1.5 ${
+                          isEventRegistrationClosed(featuredEvent)
+                            ? 'text-rose-600'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        <Clock className="w-4 h-4" />
+                        {isEventRegistrationClosed(featuredEvent)
+                          ? `Reg. closed (${formatRegistrationDeadline(featuredEvent.registrationDeadline)})`
+                          : `Reg. closes: ${formatRegistrationDeadline(featuredEvent.registrationDeadline)}`}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button
                     onClick={() => openEventModal(featuredEvent)}
-                    className="px-6 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
+                    className={`px-6 py-2.5 rounded-full text-xs font-bold cursor-pointer ${
+                      isEventRegistrationClosed(featuredEvent)
+                        ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                        : 'bg-[#0063C6] hover:bg-[#0052A3] text-white'
+                    }`}
                   >
-                    Register
+                    {isEventRegistrationClosed(featuredEvent) ? 'Registration Closed' : 'Register'}
                   </button>
                   <button
                     onClick={() => handleDownloadIcs(featuredEvent)}
@@ -398,15 +429,31 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                         <p className="flex items-center gap-1.5">
                           <MapPin className="w-3.5 h-3.5 text-[#0063C6]" /> {evt.location}
                         </p>
+                        {evt.registrationDeadline && (
+                          <p
+                            className={`flex items-center gap-1.5 font-bold ${
+                              isEventRegistrationClosed(evt) ? 'text-rose-600' : 'text-amber-700'
+                            }`}
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            {isEventRegistrationClosed(evt)
+                              ? `Reg. closed: ${formatRegistrationDeadline(evt.registrationDeadline)}`
+                              : `Reg. closes: ${formatRegistrationDeadline(evt.registrationDeadline)}`}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
                   <div className="p-5 pt-2 flex items-center gap-2">
                     <button
                       onClick={() => openEventModal(evt)}
-                      className="flex-1 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
+                      className={`flex-1 py-2.5 rounded-full text-xs font-bold cursor-pointer ${
+                        isEventRegistrationClosed(evt)
+                          ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                          : 'bg-[#0063C6] hover:bg-[#0052A3] text-white'
+                      }`}
                     >
-                      Register
+                      {isEventRegistrationClosed(evt) ? 'Registration Closed' : 'Register'}
                     </button>
                     <button
                       onClick={() => onNavigate('volunteer')}
@@ -446,9 +493,13 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                       <td className="py-4 px-5 text-right">
                         <button
                           onClick={() => openEventModal(evt)}
-                          className="px-4 py-2 rounded-full bg-[#0063C6] text-white font-bold cursor-pointer"
+                          className={`px-4 py-2 rounded-full font-bold cursor-pointer ${
+                            isEventRegistrationClosed(evt)
+                              ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                              : 'bg-[#0063C6] text-white'
+                          }`}
                         >
-                          Register
+                          {isEventRegistrationClosed(evt) ? 'Closed' : 'Register'}
                         </button>
                       </td>
                     </tr>
@@ -555,7 +606,18 @@ export const EventsPage: React.FC<EventsPageProps> = ({
               </span>
             </p>
 
-            {registeredMsg ? (
+            {isEventRegistrationClosed(selectedEvent) ? (
+              <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 space-y-2">
+                <p className="text-xs sm:text-sm font-extrabold text-rose-800 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-rose-600" />
+                  <span>Registrations Closed</span>
+                </p>
+                <p className="text-xs text-rose-700 leading-relaxed">
+                  Online registration for <strong>{selectedEvent.title}</strong> closed on{' '}
+                  <strong>{formatRegistrationDeadline(selectedEvent.registrationDeadline)}</strong>.
+                </p>
+              </div>
+            ) : registeredMsg ? (
               <div className="p-5 rounded-2xl bg-[#F7F9FC] border border-[#0063C6] space-y-3">
                 <p className="text-xs sm:text-sm font-bold text-[#0A224E] flex items-center gap-2">
                   <CheckCircle2 className="w-5 h-5 text-[#0063C6]" />

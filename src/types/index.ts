@@ -121,6 +121,7 @@ export interface EventItem {
     | 'Networking';
   date: string;
   time: string;
+  registrationDeadline?: string;
   location: string;
   city?: string;
   isOnline: boolean;

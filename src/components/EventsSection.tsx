@@ -3,6 +3,10 @@ import type { EventItem, EventTicket, User } from '../types';
 import { getStoredTickets, saveTicket, saveEvent } from '../services/storage';
 import { downloadTicket, printTicket, sendTicketToEmail } from '../utils/ticketService';
 import {
+  formatRegistrationDeadline,
+  isEventRegistrationClosed,
+} from '../utils/eventUtils';
+import {
   Calendar,
   Clock,
   MapPin,
@@ -59,13 +63,25 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
   };
 
   const handleOpenBooking = (event: EventItem) => {
+    const existing = currentUser
+      ? tickets.find((t) => t.eventId === event.id && t.userId === currentUser.id)
+      : undefined;
+
+    if (!existing && isEventRegistrationClosed(event)) {
+      onShowToast(
+        'Registration Closed',
+        `Registrations for "${event.title}" closed on ${formatRegistrationDeadline(event.registrationDeadline)}.`,
+        'error'
+      );
+      return;
+    }
+
     if (!currentUser) {
       onOpenAuth('register');
       onShowToast('Membership Required', 'Please register or sign in to RSVP and participate in events.', 'info');
       return;
     }
 
-    const existing = tickets.find((t) => t.eventId === event.id && t.userId === currentUser.id);
     if (existing) {
       setGeneratedTicket(existing);
       setEmailSent(existing.emailSent || false);
@@ -82,6 +98,14 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
 
   const handleConfirmRSVP = () => {
     if (!selectedEvent || !currentUser) return;
+    if (isEventRegistrationClosed(selectedEvent)) {
+      onShowToast(
+        'Registration Closed',
+        `Registrations closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
+        'error'
+      );
+      return;
+    }
 
     let finalPrice = selectedEvent.price;
     if (selectedEvent.type === 'paid') {
@@ -279,6 +303,23 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                       </div>
 
                       {/* Premium benefit notice */}
+                      {event.registrationDeadline && (
+                        <div
+                          className={`p-2 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 ${
+                            isEventRegistrationClosed(event)
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-amber-50 border-amber-200/70 text-amber-800'
+                          }`}
+                        >
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isEventRegistrationClosed(event)
+                              ? `Registration closed (${formatRegistrationDeadline(event.registrationDeadline)})`
+                              : `Register by ${formatRegistrationDeadline(event.registrationDeadline)}`}
+                          </span>
+                        </div>
+                      )}
+
                       {event.type === 'paid' && event.premiumDiscountPercent && (
                         <div className="p-2 bg-amber-50 rounded-xl border border-amber-200/70 text-amber-900 text-[11px] font-medium flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -300,6 +341,15 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                     >
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span>Pass Booked &bull; View Ticket</span>
+                    </button>
+                  ) : isEventRegistrationClosed(event) ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 bg-slate-200 cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <Clock className="w-4 h-4" />
+                      <span>Registration Closed</span>
                     </button>
                   ) : (
                     <button
