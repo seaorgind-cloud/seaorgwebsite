@@ -33,9 +33,10 @@ jobs:
           username: ${{ secrets.GODADDY_FTP_USERNAME }}
           password: ${{ secrets.GODADDY_FTP_PASSWORD }}
           protocol: ftps
+          security: loose
           port: 21
           local-dir: ./dist/
-          server-dir: /public_html/
+          server-dir: ${{ vars.GODADDY_FTP_DIR || '/public_html/' }}
           exclude: |
             **/.git*
             **/node_modules/**
