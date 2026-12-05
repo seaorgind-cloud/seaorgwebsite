@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.zip
+.env
+.env.deploy
+.env.local
+public/api/config.php
+screenshot_*.png
+.ftp-deploy-sync-state.json
+.DS_Store
+Thumbs.db
