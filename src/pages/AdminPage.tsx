@@ -373,9 +373,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     status: MemberApplication['status']
   ) => {
     saveApplication({ ...app, status });
-    const matchedUser = members.find(
-      (u) => u.memberId === app.memberId || u.email.toLowerCase() === app.email.toLowerCase()
-    );
+    const matchedUser =
+      members.find(
+        (u) => u.memberId === app.memberId && u.email.toLowerCase() === app.email.toLowerCase()
+      ) || members.find((u) => u.email.toLowerCase() === app.email.toLowerCase());
     if (matchedUser) {
       saveUser({ ...matchedUser, applicationStatus: status });
     }
@@ -1189,7 +1190,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-3 py-1 rounded-full bg-[#F7F9FC] border border-slate-200 text-[#0A224E] font-bold">
+                          <span
+                            className={`px-3 py-1 rounded-full border font-bold ${
+                              app.status === 'Approved'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : app.status === 'Rejected'
+                                  ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                            }`}
+                          >
                             {app.status}
                           </span>
                           <button
@@ -1202,18 +1211,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             <Eye className="w-3.5 h-3.5" />
                             <span>View Details</span>
                           </button>
-                          <button
-                            onClick={() => handleUpdateApplicationStatus(app, 'Approved')}
-                            className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-bold cursor-pointer"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleUpdateApplicationStatus(app, 'Rejected')}
-                            className="px-3.5 py-1.5 rounded-full bg-rose-100 text-rose-800 font-bold cursor-pointer"
-                          >
-                            Reject
-                          </button>
+                          {app.status !== 'Approved' && (
+                            <button
+                              onClick={() => handleUpdateApplicationStatus(app, 'Approved')}
+                              className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {app.status === 'Pending' && (
+                            <button
+                              onClick={() => handleUpdateApplicationStatus(app, 'Rejected')}
+                              className="px-3.5 py-1.5 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}

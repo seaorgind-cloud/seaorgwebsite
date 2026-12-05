@@ -9,6 +9,8 @@ import { INTEREST_CIRCLES, STATES_AND_CITIES } from '../data/seaContent';
 import {
   clearJoinDraft,
   getJoinDraft,
+  getStoredApplications,
+  getStoredUsers,
   saveApplication,
   saveJoinDraft,
   saveUser,
@@ -291,15 +293,31 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
     }
 
     try {
-      const randAppNum = Math.floor(1000 + Math.random() * 9000);
+      const existingApps = getStoredApplications();
+      const existingUsers = getStoredUsers();
+      const usedAppNumbers = new Set(existingApps.map((a) => a.applicationNumber));
+      const usedMemberIds = new Set([
+        ...existingApps.map((a) => a.memberId),
+        ...existingUsers.map((u) => u.memberId),
+      ]);
+
       const cityCode = city.slice(0, 3).toUpperCase() || 'HYD';
       const stateCode = stateName === 'Telangana' ? 'TS' : stateName.slice(0, 2).toUpperCase();
-      const seq = String(Math.floor(127 + Math.random() * 800)).padStart(6, '0');
-      const generatedMemberId = `SEA-${stateCode}-${cityCode}-${seq}`;
+
+      let applicationNumber = '';
+      do {
+        applicationNumber = `SEA-${Math.floor(1000 + Math.random() * 9000)}`;
+      } while (usedAppNumbers.has(applicationNumber));
+
+      let generatedMemberId = '';
+      do {
+        const seq = String(Math.floor(100000 + Math.random() * 899999)).padStart(6, '0');
+        generatedMemberId = `SEA-${stateCode}-${cityCode}-${seq}`;
+      } while (usedMemberIds.has(generatedMemberId));
 
       const application: MemberApplication = {
         id: `app-${Date.now()}`,
-        applicationNumber: `SEA-${randAppNum}`,
+        applicationNumber,
         memberId: generatedMemberId,
         submittedAt: new Date().toISOString().split('T')[0],
         status: 'Pending',

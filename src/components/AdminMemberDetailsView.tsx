@@ -111,8 +111,16 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
   const matchedAppIds = new Set<string>();
 
   const findMatchingApp = (u: User): MemberApplication | undefined =>
-    applications.find((a) => a.memberId === u.memberId) ||
-    applications.find((a) => a.email.toLowerCase() === u.email.toLowerCase());
+    applications.find(
+      (a) =>
+        !matchedAppIds.has(a.id) &&
+        a.memberId === u.memberId &&
+        a.email.toLowerCase() === u.email.toLowerCase()
+    ) ||
+    applications.find(
+      (a) => !matchedAppIds.has(a.id) && a.email.toLowerCase() === u.email.toLowerCase()
+    ) ||
+    applications.find((a) => !matchedAppIds.has(a.id) && a.memberId === u.memberId);
 
   members.forEach((u) => {
     const app = findMatchingApp(u);
@@ -268,23 +276,23 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {selectedProfile.app && (
-              <>
-                <button
-                  onClick={() => onUpdateApplicationStatus(selectedProfile.app!, 'Approved')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Approve</span>
-                </button>
-                <button
-                  onClick={() => onUpdateApplicationStatus(selectedProfile.app!, 'Rejected')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold cursor-pointer"
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  <span>Reject</span>
-                </button>
-              </>
+            {selectedProfile.app && selectedProfile.status !== 'Approved' && (
+              <button
+                onClick={() => onUpdateApplicationStatus(selectedProfile.app!, 'Approved')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Approve</span>
+              </button>
+            )}
+            {selectedProfile.app && selectedProfile.status === 'Pending' && (
+              <button
+                onClick={() => onUpdateApplicationStatus(selectedProfile.app!, 'Rejected')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Reject</span>
+              </button>
             )}
             <button
               onClick={() => window.print()}
