@@ -101,22 +101,22 @@ type AdminMenuKey =
   | 'members';
 
 const PRESET_EVENT_IMAGES = [
-  { label: 'Tech Summit', url: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Tech Workshop', url: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Community Meetup', url: 'https://images.unsplash.com/photo-1515187029135-18ee286d815b?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Wellbeing Session', url: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80' },
+  { label: 'Tech Summit', url: '/images/indian-community-event.jpg' },
+  { label: 'Tech Workshop', url: '/images/indian-tech-talk.jpg' },
+  { label: 'College Guidance', url: '/images/indian-college-guidance.jpg' },
+  { label: 'Wellbeing Camp', url: '/images/indian-wellbeing-camp.jpg' },
 ];
 
 const PRESET_CAMPAIGN_IMAGES = [
-  { label: 'College Guidance', url: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Community Drive', url: 'https://images.unsplash.com/photo-1559027615-cd4628902d4a?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Team Volunteering', url: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80' },
+  { label: 'College Guidance', url: '/images/indian-college-guidance.jpg' },
+  { label: 'Community Drive', url: '/images/indian-community-event.jpg' },
+  { label: 'Team Volunteering', url: '/images/indian-team-collaboration.jpg' },
 ];
 
 const PRESET_NEWS_IMAGES = [
-  { label: 'Community Collaboration', url: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Tech Talks', url: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80' },
-  { label: 'Wellbeing & Culture', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1200&q=80' },
+  { label: 'Team Collaboration', url: '/images/indian-team-collaboration.jpg' },
+  { label: 'Tech Talks', url: '/images/indian-tech-talk.jpg' },
+  { label: 'Wellbeing Camp', url: '/images/indian-wellbeing-camp.jpg' },
 ];
 
 interface ImageUploadFieldProps {

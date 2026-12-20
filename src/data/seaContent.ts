@@ -174,8 +174,7 @@ export const INITIATIVES_IN_ACTION = [
     date: 'Social Impact',
     caption:
       'Members visit government colleges, government-affiliated colleges and universities, and rural colleges to guide students on IT careers.',
-    imageUrl:
-      'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=80',
+    imageUrl: '/images/indian-college-guidance.jpg',
   },
   {
     id: 'init-2',
@@ -183,8 +182,7 @@ export const INITIATIVES_IN_ACTION = [
     date: 'Awareness campaign',
     caption:
       'Awareness drives with Alai Balai Foundation and Vidyarthi Nestham Foundation among students and young professionals.',
-    imageUrl:
-      'https://images.unsplash.com/photo-1559027615-cd4628902d4a?auto=format&fit=crop&w=900&q=80',
+    imageUrl: '/images/indian-community-event.jpg',
   },
   {
     id: 'init-3',
@@ -192,8 +190,7 @@ export const INITIATIVES_IN_ACTION = [
     date: 'Wellbeing',
     caption:
       'Screening camps with partner hospitals for common lifestyle conditions such as blood pressure, blood sugar, cholesterol and eye strain.',
-    imageUrl:
-      'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=900&q=80',
+    imageUrl: '/images/indian-wellbeing-camp.jpg',
   },
 ];
 

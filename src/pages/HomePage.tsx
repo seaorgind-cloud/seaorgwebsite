@@ -142,8 +142,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="lg:col-span-7 flex flex-col gap-3">
               <div className="relative rounded-3xl overflow-hidden border-2 border-white/25 shadow-2xl min-h-[320px] sm:min-h-[380px] lg:h-[420px] flex-1">
                 <img
-                  src="https://images.unsplash.com/photo-1515187029135-18ee286d815b?auto=format&fit=crop&w=1400&q=85"
-                  alt="SEA community members at a community event"
+                  src="/images/indian-community-event.jpg"
+                  alt="Indian IT professionals at a SEA community event"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0A224E]/80 via-transparent to-transparent" />
@@ -171,7 +171,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   className="relative rounded-2xl overflow-hidden border border-white/25 cursor-pointer group"
                 >
                   <img
-                    src="https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=800&q=80"
+                    src="/images/indian-tech-talk.jpg"
                     alt="SEA Tech Talks & Learning Paths"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
@@ -186,7 +186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   className="relative rounded-2xl overflow-hidden border border-white/25 cursor-pointer group"
                 >
                   <img
-                    src="https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=800&q=80"
+                    src="/images/indian-college-guidance.jpg"
                     alt="SEA college career guidance sessions"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
@@ -262,8 +262,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="rounded-3xl overflow-hidden border border-blue-200 bg-white shadow-md grid grid-cols-1 lg:grid-cols-12">
             <div className="lg:col-span-5 relative min-h-[240px]">
               <img
-                src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1000&q=80"
-                alt="IT and ITES professionals together"
+                src="/images/indian-team-collaboration.jpg"
+                alt="Indian IT and ITES professionals together"
                 className="w-full h-full object-cover"
               />
               <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#FF6600] text-white text-[10px] font-extrabold uppercase tracking-wider">
