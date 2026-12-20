@@ -35,6 +35,7 @@ jobs:
           protocol: ftps
           security: loose
           port: 21
+          timeout: 120000
           local-dir: ./dist/
           server-dir: ${{ vars.GODADDY_FTP_DIR || '/public_html/' }}
           exclude: |
