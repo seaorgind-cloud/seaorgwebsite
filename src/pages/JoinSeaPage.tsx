@@ -5,7 +5,7 @@ import type {
   RouteKey,
   User,
 } from '../types';
-import { INTEREST_CIRCLES, STATES_AND_CITIES } from '../data/seaContent';
+import { STATES_AND_CITIES } from '../data/seaContent';
 import {
   clearJoinDraft,
   getJoinDraft,
@@ -16,6 +16,8 @@ import {
   saveUser,
   setCurrentUser,
 } from '../services/storage';
+import { apiSendOtp } from '../services/api';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   CheckCircle2,
@@ -26,6 +28,8 @@ import {
   Upload,
   X,
   Plus,
+  MessageCircle,
+  Mail,
 } from 'lucide-react';
 
 interface JoinSeaPageProps {
@@ -35,12 +39,20 @@ interface JoinSeaPageProps {
 }
 
 const STEP_LABELS = [
-  'About you',
-  'Location',
-  'Work',
+  'About & Location',
+  'Work & Role',
   'Interests',
-  'Getting involved',
-  'Confirm',
+  'Consent & Join',
+];
+
+const COUNTRY_CODES = [
+  { code: '+91', label: 'India (+91)' },
+  { code: '+1', label: 'USA / Canada (+1)' },
+  { code: '+44', label: 'United Kingdom (+44)' },
+  { code: '+65', label: 'Singapore (+65)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+61', label: 'Australia (+61)' },
+  { code: 'OTHER', label: 'Other Country' },
 ];
 
 const INTEREST_OPTIONS = [
@@ -52,12 +64,9 @@ const INTEREST_OPTIONS = [
   'Financial wellbeing',
   'Social initiatives & volunteering',
   'College career guidance',
-  'Civic and local community issues',
   'Sports & cultural activities',
   'Entrepreneurship',
 ];
-
-const LANGUAGE_OPTIONS = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada', 'Marathi', 'Other'];
 
 const CONTRIBUTE_OPTIONS = [
   'Mentoring',
@@ -80,10 +89,11 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
   const [submittedApp, setSubmittedApp] = useState<MemberApplication | null>(null);
   const [submitError, setSubmitError] = useState('');
 
-  // Step 1 — Personal details
+  // Step 1 — Personal details & Location (merged Steps 1 & 2)
   const [fullName, setFullName] = useState('');
   const [gender, setGender] = useState('Prefer not to say');
   const [dob, setDob] = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
   const [mobile, setMobile] = useState('');
   const [mobileOtpSent, setMobileOtpSent] = useState(false);
   const [mobileOtp, setMobileOtp] = useState('');
@@ -95,14 +105,14 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
   const [emailOtp, setEmailOtp] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [profilePhoto, setProfilePhoto] = useState('');
-
-  // Step 2 — Location
   const [stateName, setStateName] = useState('Telangana');
   const [city, setCity] = useState('Hyderabad');
-  const [area, setArea] = useState('');
+  const [workingLocation, setWorkingLocation] = useState('');
+  const [livingLocation, setLivingLocation] = useState('');
+  const [nativeLocation, setNativeLocation] = useState('');
   const [pinCode, setPinCode] = useState('');
 
-  // Step 3 — Professional details
+  // Step 2 — Work & Involvement (merged Steps 3 & 5)
   const [currentStatus, setCurrentStatus] = useState('Employed');
   const [sector, setSector] = useState('IT Services');
   const [organisation, setOrganisation] = useState('');
@@ -112,42 +122,36 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
   const [skills, setSkills] = useState<string[]>([]);
   const [skillInput, setSkillInput] = useState('');
   const [linkedin, setLinkedin] = useState('');
-
-  // Step 4 — Interests
-  const [interestedIn, setInterestedIn] = useState<string[]>(['Networking & community']);
-  const [interestCircles, setInterestCircles] = useState<string[]>([]);
-  const [preferredLanguages, setPreferredLanguages] = useState<string[]>(['English', 'Telugu']);
-  const [localConcernType, setLocalConcernType] = useState('');
-  const [localConcernNote, setLocalConcernNote] = useState('');
-  const [hearAbout, setHearAbout] = useState('Friend / Colleague');
-  const [referredBy, setReferredBy] = useState('');
-
-  // Step 5 — How you'd like to be involved
   const [joinAs, setJoinAs] = useState<InvolveRole>('Member');
   const [contributeBy, setContributeBy] = useState<string[]>([]);
   const [availability, setAvailability] = useState('Weekends');
 
-  // Step 6 — Declarations & Consent
-  const [declAgeTrue, setDeclAgeTrue] = useState(false);
-  const [declConduct, setDeclConduct] = useState(false);
-  const [declNeutral, setDeclNeutral] = useState(false);
-  const [declPrivacy, setDeclPrivacy] = useState(false);
+  // Step 3 — Interests (SEA-005 & SEA-006)
+  const [interestedIn, setInterestedIn] = useState<string[]>(['Networking & community']);
+
+  // Step 4 — Unified Declaration & Consent (SEA-008)
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const [optJobAlerts, setOptJobAlerts] = useState(true);
   const [optDirectory, setOptDirectory] = useState(false);
+
+  const isIndianMobile = countryCode === '+91';
 
   // Restore saved draft if present
   useEffect(() => {
     const draft = getJoinDraft();
     if (!draft) return;
-    if (typeof draft.step === 'number') setStep(draft.step);
+    if (typeof draft.step === 'number') setStep(Math.min(4, Math.max(1, draft.step)));
     if (typeof draft.fullName === 'string') setFullName(draft.fullName);
     if (typeof draft.gender === 'string') setGender(draft.gender);
     if (typeof draft.dob === 'string') setDob(draft.dob);
+    if (typeof draft.countryCode === 'string') setCountryCode(draft.countryCode);
     if (typeof draft.mobile === 'string') setMobile(draft.mobile);
     if (typeof draft.email === 'string') setEmail(draft.email);
     if (typeof draft.stateName === 'string') setStateName(draft.stateName);
     if (typeof draft.city === 'string') setCity(draft.city);
-    if (typeof draft.area === 'string') setArea(draft.area);
+    if (typeof draft.workingLocation === 'string') setWorkingLocation(draft.workingLocation);
+    if (typeof draft.livingLocation === 'string') setLivingLocation(draft.livingLocation);
+    if (typeof draft.nativeLocation === 'string') setNativeLocation(draft.nativeLocation);
     if (typeof draft.sector === 'string') setSector(draft.sector);
     if (typeof draft.joinAs === 'string') setJoinAs(draft.joinAs as InvolveRole);
   }, []);
@@ -158,11 +162,14 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
       fullName,
       gender,
       dob,
+      countryCode,
       mobile,
       email,
       stateName,
       city,
-      area,
+      workingLocation,
+      livingLocation,
+      nativeLocation,
       sector,
       joinAs,
     });
@@ -240,34 +247,38 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         onShowToast('Age Requirement', 'Please enter a valid Date of Birth (must be 18 or older).', 'error');
         return;
       }
-      if (!/^\d{10}$/.test(mobile.replace(/\D/g, ''))) {
+      const digits = mobile.replace(/\D/g, '');
+      if (isIndianMobile && !/^\d{10}$/.test(digits)) {
         onShowToast('Mobile Number', 'Please enter a valid 10-digit +91 mobile number.', 'error');
         return;
       }
-      if (!mobileVerified) {
-        onShowToast('Verify Mobile OTP', 'Please verify your mobile number using the 6-digit OTP.', 'error');
+      if (!isIndianMobile && digits.length < 6) {
+        onShowToast('Mobile Number', 'Please enter a valid mobile / WhatsApp number.', 'error');
+        return;
+      }
+      if (isIndianMobile && !mobileVerified) {
+        onShowToast('Verify WhatsApp OTP', 'Please verify your +91 WhatsApp number using the 6-digit WhatsApp OTP.', 'error');
         return;
       }
       if (!email.includes('@') || !emailVerified) {
-        onShowToast('Verify Email OTP', 'Please enter a valid email and verify via OTP.', 'error');
+        onShowToast(
+          'Verify Email OTP',
+          isIndianMobile
+            ? 'Please enter an active email and verify via OTP.'
+            : 'International number selected — please verify your active email via Email OTP.',
+          'error'
+        );
         return;
       }
-    } else if (step === 2) {
       if (!stateName || !city) {
         onShowToast('Location Required', 'Please select your state and city.', 'error');
         return;
       }
-    } else if (step === 3) {
+    } else if (step === 2) {
       if (linkedin && !linkedin.toLowerCase().includes('linkedin.com')) {
         onShowToast('LinkedIn URL', 'LinkedIn profile URL must include linkedin.com.', 'error');
         return;
       }
-    } else if (step === 4) {
-      if (interestedIn.length === 0) {
-        onShowToast('Select Interests', 'Please select at least one interest.', 'error');
-        return;
-      }
-    } else if (step === 5) {
       if ((joinAs === 'Mentor' || joinAs === 'Volunteer') && contributeBy.length === 0) {
         onShowToast(
           'Contribution Area',
@@ -276,19 +287,25 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         );
         return;
       }
+    } else if (step === 3) {
+      if (interestedIn.length === 0) {
+        onShowToast('Select Interests', 'Please select at least one interest.', 'error');
+        return;
+      }
     }
 
-    setStep((s) => Math.min(6, s + 1));
+    setStep((s) => Math.min(4, s + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSubmitEnrollment = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSubmitError('');
 
-    if (!declAgeTrue || !declConduct || !declNeutral || !declPrivacy) {
-      const msg = 'Please tick all four required declaration boxes before clicking Join SEA.';
+    if (!consentAgreed) {
+      const msg = 'Please click "I agree" to accept the declarations and consent before joining SEA.';
       setSubmitError(msg);
-      onShowToast('Declarations Required', msg, 'error');
+      onShowToast('Consent Required', msg, 'error');
       return;
     }
 
@@ -315,6 +332,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         generatedMemberId = `SEA-${stateCode}-${cityCode}-${seq}`;
       } while (usedMemberIds.has(generatedMemberId));
 
+      const phonePrefix = countryCode === 'OTHER' ? '' : `${countryCode} `;
       const application: MemberApplication = {
         id: `app-${Date.now()}`,
         applicationNumber,
@@ -324,14 +342,18 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         fullName: fullName.trim(),
         gender,
         dob,
-        mobile,
+        countryCode,
+        mobile: `${phonePrefix}${mobile.trim()}`,
         whatsappSame,
-        whatsappNumber: whatsappSame ? mobile : whatsappNumber,
+        whatsappNumber: whatsappSame ? `${phonePrefix}${mobile.trim()}` : `${phonePrefix}${whatsappNumber.trim()}`,
         email: email.trim(),
         profilePhoto: profilePhoto || undefined,
         state: stateName,
         city,
-        area: area.trim() || undefined,
+        area: workingLocation.trim() || livingLocation.trim() || undefined,
+        workingLocation: workingLocation.trim() || undefined,
+        livingLocation: livingLocation.trim() || undefined,
+        nativeLocation: nativeLocation.trim() || undefined,
         pinCode: pinCode.trim() || undefined,
         currentStatus,
         sector,
@@ -342,12 +364,8 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         skills,
         linkedin: linkedin.trim() || undefined,
         interestedIn,
-        interestCircles,
-        preferredLanguages,
-        localConcernType: localConcernType || undefined,
-        localConcernNote: localConcernNote.trim() || undefined,
-        hearAbout,
-        referredBy: referredBy.trim() || undefined,
+        interestCircles: [],
+        preferredLanguages: [],
         joinAs,
         contributeBy,
         availability: joinAs === 'Member' ? undefined : availability,
@@ -362,8 +380,8 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         memberId: generatedMemberId,
         name: fullName.trim(),
         email: email.trim(),
-        phone: `+91 ${mobile}`,
-        whatsapp: whatsappSame ? `+91 ${mobile}` : `+91 ${whatsappNumber}`,
+        phone: `${phonePrefix}${mobile.trim()}`,
+        whatsapp: whatsappSame ? `${phonePrefix}${mobile.trim()}` : `${phonePrefix}${whatsappNumber.trim()}`,
         company: organisation.trim() || undefined,
         designation: designation.trim() || functionalArea,
         role: 'member',
@@ -375,14 +393,14 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         avatar: profilePhoto || undefined,
         state: stateName,
         city,
-        area: area.trim() || undefined,
+        area: workingLocation.trim() || livingLocation.trim() || undefined,
         sector,
         functionalArea,
         experience,
         skills,
         interests: interestedIn,
-        interestCircles,
-        languages: preferredLanguages,
+        interestCircles: [],
+        languages: [],
         directoryOptIn: optDirectory,
         volunteerHours: 0,
         applicationStatus: 'Pending',
@@ -507,7 +525,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                       Join the Software Employees Association (SEA)
                     </h2>
                     <p className="text-xs text-slate-300 mt-1">
-                      Step {step} of 6 &bull; {STEP_LABELS[step - 1]}
+                      Step {step} of 4 &bull; {STEP_LABELS[step - 1]}
                     </p>
                   </div>
                   <button
@@ -521,7 +539,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                 </div>
 
                 {/* Progress Bar */}
-                <div className="grid grid-cols-6 gap-2">
+                <div className="grid grid-cols-4 gap-2">
                   {STEP_LABELS.map((label, idx) => {
                     const num = idx + 1;
                     const active = num <= step;
@@ -546,11 +564,11 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
               </div>
 
               <form onSubmit={handleSubmitEnrollment} noValidate className="p-6 sm:p-8 space-y-6">
-                {/* STEP 1 — PERSONAL DETAILS */}
+                {/* STEP 1 — PERSONAL DETAILS & LOCATION (Merged Steps 1 & 2) */}
                 {step === 1 && (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 1 &mdash; Personal details
+                      Step 1 &mdash; Personal details &amp; Location
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
@@ -598,7 +616,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
 
                       <div>
                         <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          Profile photo (optional &bull; JPG/PNG max 2 MB for Member ID)
+                          Profile photo (optional &bull; JPG/PNG for Member ID)
                         </label>
                         <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 text-xs text-slate-600 cursor-pointer hover:border-[#0063C6]">
                           <Upload className="w-4 h-4 text-[#0063C6]" />
@@ -613,16 +631,38 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Mobile + OTP */}
+                    {/* Mobile / WhatsApp + OTP (SEA-001 & SEA-002) */}
                     <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                        <div className="flex-1">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                        <div className="md:col-span-4">
                           <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Mobile number * (+91, 10 digits)
+                            Country Code *
+                          </label>
+                          <select
+                            value={countryCode}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              setCountryCode(next);
+                              setMobileVerified(false);
+                              setMobileOtpSent(false);
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
+                          >
+                            {COUNTRY_CODES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="md:col-span-5">
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            Mobile / WhatsApp number * {isIndianMobile ? '(10 digits)' : ''}
                           </label>
                           <input
                             type="tel"
-                            placeholder="10-digit mobile number"
+                            placeholder={isIndianMobile ? '10-digit WhatsApp mobile' : 'Enter mobile number'}
                             value={mobile}
                             onChange={(e) => {
                               setMobile(e.target.value);
@@ -631,34 +671,105 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                             className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
                           />
                         </div>
-                        {!mobileVerified && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!/^\d{10}$/.test(mobile.replace(/\D/g, ''))) {
-                                onShowToast('Enter Mobile', 'Enter a 10-digit mobile number first.', 'error');
-                                return;
-                              }
-                              setMobileOtpSent(true);
-                              setMobileOtp('123456');
-                              onShowToast('Demo OTP Sent', 'Use 6-digit code 123456 to verify mobile.', 'info');
-                            }}
-                            className="px-5 py-2.5 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
-                          >
-                            Send Mobile OTP
-                          </button>
-                        )}
+
+                        <div className="md:col-span-3">
+                          {isIndianMobile && !mobileVerified && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const digits = mobile.replace(/\D/g, '');
+                                if (!/^\d{10}$/.test(digits)) {
+                                  onShowToast('Enter Mobile', 'Enter a 10-digit +91 WhatsApp mobile number first.', 'error');
+                                  return;
+                                }
+                                const waTarget = whatsappSame
+                                  ? digits
+                                  : whatsappNumber.replace(/\D/g, '') || digits;
+                                const code = '123456';
+                                const res = await apiSendOtp({
+                                  channel: 'whatsapp',
+                                  target: waTarget,
+                                  code,
+                                  countryCode: '+91',
+                                });
+                                setMobileOtpSent(true);
+                                if (!res.delivered) {
+                                  setMobileOtp(code);
+                                  onShowToast(
+                                    'WhatsApp OTP (Preview)',
+                                    `No SMS is sent — OTP is WhatsApp only. Use code ${code} while WhatsApp API keys are pending setup.`,
+                                    'info'
+                                  );
+                                } else {
+                                  setMobileOtp('');
+                                  onShowToast(
+                                    'WhatsApp OTP Sent',
+                                    `OTP sent to WhatsApp number +91 ${waTarget} (no SMS is sent).`,
+                                    'success'
+                                  );
+                                }
+                              }}
+                              className="w-full px-4 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
+                            >
+                              Send WhatsApp OTP
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      {mobileOtpSent && !mobileVerified && (
-                        <div className="flex items-center gap-2">
+                      {/* Notice next to WhatsApp field */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <label className="flex items-center gap-2 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={whatsappSame}
+                            onChange={(e) => setWhatsappSame(e.target.checked)}
+                          />
+                          <span>WhatsApp on same number?</span>
+                        </label>
+                        <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5">
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>No SMS will be sent for registration &mdash; OTP is delivered on WhatsApp only.</span>
+                        </p>
+                      </div>
+
+                      {!whatsappSame && (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            type="tel"
+                            placeholder="WhatsApp 10-digit number"
+                            value={whatsappNumber}
+                            onChange={(e) => {
+                              setWhatsappNumber(e.target.value);
+                              setMobileVerified(false);
+                            }}
+                            className="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs"
+                          />
+                          <span className="text-[11px] text-slate-600">
+                            WhatsApp OTP will be delivered to this number only (no SMS).
+                          </span>
+                        </div>
+                      )}
+
+                      {!isIndianMobile && (
+                        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-[#0A224E] flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-[#0063C6] shrink-0" />
+                          <span>
+                            International number selected ({countryCode}) &mdash; verification automatically switched to{' '}
+                            <strong>Email OTP</strong> below.
+                          </span>
+                        </div>
+                      )}
+
+                      {isIndianMobile && mobileOtpSent && !mobileVerified && (
+                        <div className="flex items-center gap-2 pt-1">
                           <input
                             type="text"
                             maxLength={6}
-                            placeholder="Enter 6-digit code"
+                            placeholder="Enter 6-digit WhatsApp OTP"
                             value={mobileOtp}
                             onChange={(e) => setMobileOtp(e.target.value)}
-                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-44"
+                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-48"
                           />
                           <button
                             type="button"
@@ -667,43 +778,24 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                             }}
                             className="px-4 py-2 rounded-full bg-[#0A224E] text-white text-xs font-bold cursor-pointer"
                           >
-                            Verify Code
+                            Verify WhatsApp OTP
                           </button>
                         </div>
                       )}
 
-                      {mobileVerified && (
-                        <p className="text-xs font-bold text-[#0063C6] flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4" /> Mobile verified (+91 {mobile})
+                      {isIndianMobile && mobileVerified && (
+                        <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4" /> WhatsApp number verified (+91 {whatsappSame ? mobile : whatsappNumber})
                         </p>
-                      )}
-
-                      <label className="flex items-center gap-2 text-xs text-slate-700 pt-1">
-                        <input
-                          type="checkbox"
-                          checked={whatsappSame}
-                          onChange={(e) => setWhatsappSame(e.target.checked)}
-                        />
-                        <span>WhatsApp on same number?</span>
-                      </label>
-
-                      {!whatsappSame && (
-                        <input
-                          type="tel"
-                          placeholder="WhatsApp 10-digit number"
-                          value={whatsappNumber}
-                          onChange={(e) => setWhatsappNumber(e.target.value)}
-                          className="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs"
-                        />
                       )}
                     </div>
 
-                    {/* Email + OTP */}
+                    {/* Email + OTP (SEA-001 & SEA-003) */}
                     <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
                         <div className="flex-1">
                           <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Email address *
+                            Email address * {!isIndianMobile && <span className="text-[#0063C6]">(Required for Email OTP verification)</span>}
                           </label>
                           <input
                             type="email"
@@ -715,20 +807,32 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                             }}
                             className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
                           />
+                          <ActiveEmailNotice />
                         </div>
                         {!emailVerified && (
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
                               if (!email.includes('@')) {
                                 onShowToast('Enter Email', 'Enter a valid email address first.', 'error');
                                 return;
                               }
+                              const code = '654321';
+                              const res = await apiSendOtp({
+                                channel: 'email',
+                                target: email.trim(),
+                                code,
+                              });
                               setEmailOtpSent(true);
-                              setEmailOtp('654321');
-                              onShowToast('Email OTP Sent', 'Use 6-digit code 654321 to verify email.', 'info');
+                              if (res.delivered) {
+                                setEmailOtp('');
+                                onShowToast('Email OTP Sent', `Verification OTP sent to ${email.trim()}.`, 'success');
+                              } else {
+                                setEmailOtp(code);
+                                onShowToast('Email OTP Ready', `Use 6-digit code ${code} to verify email.`, 'info');
+                              }
                             }}
-                            className="px-5 py-2.5 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
+                            className="sm:mt-6 px-5 py-2.5 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer shrink-0"
                           >
                             Send Email OTP
                           </button>
@@ -739,10 +843,10 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                           <input
                             type="text"
                             maxLength={6}
-                            placeholder="Enter 6-digit code"
+                            placeholder="Enter 6-digit email OTP"
                             value={emailOtp}
                             onChange={(e) => setEmailOtp(e.target.value)}
-                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-44"
+                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-48"
                           />
                           <button
                             type="button"
@@ -761,89 +865,120 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                         </p>
                       )}
                     </div>
-                  </div>
-                )}
 
-                {/* STEP 2 — LOCATION */}
-                {step === 2 && (
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 2 &mdash; Location
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          State *
-                        </label>
-                        <select
-                          value={stateName}
-                          onChange={(e) => {
-                            const nextState = e.target.value;
-                            setStateName(nextState);
-                            setCity((STATES_AND_CITIES[nextState] || ['Other City'])[0]);
-                          }}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                        >
-                          {Object.keys(STATES_AND_CITIES).map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                    {/* Merged Location Fields (SEA-004) */}
+                    <div className="pt-4 border-t border-slate-200 space-y-4">
+                      <h4 className="text-sm font-extrabold text-[#0A224E]">Location Details</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            State *
+                          </label>
+                          <select
+                            value={stateName}
+                            onChange={(e) => {
+                              const nextState = e.target.value;
+                              setStateName(nextState);
+                              setCity((STATES_AND_CITIES[nextState] || ['Other City'])[0]);
+                            }}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                          >
+                            {Object.keys(STATES_AND_CITIES).map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          City / District *
-                        </label>
-                        <select
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                        >
-                          {citiesForState.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            City / District *
+                          </label>
+                          <select
+                            value={city}
+                            onChange={(e) => setCity(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                          >
+                            {citiesForState.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          Area / Locality (optional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Gachibowli, HITEC City"
-                          value={area}
-                          onChange={(e) => setArea(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                        />
-                      </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            Current Working Location
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Mind Space, Raidurg, Hyderabad"
+                            value={workingLocation}
+                            onChange={(e) => setWorkingLocation(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                          <span className="text-[11px] text-slate-500 mt-0.5 block">
+                            Tip: Mind Space, Raidurg, Hyderabad
+                          </span>
+                        </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          PIN code (optional, 6 digits)
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={6}
-                          placeholder="500081"
-                          value={pinCode}
-                          onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                        />
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            Living Location
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Kukatpally, Hyderabad"
+                            value={livingLocation}
+                            onChange={(e) => setLivingLocation(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                          <span className="text-[11px] text-slate-500 mt-0.5 block">
+                            Tip: Kukatpally, Hyderabad
+                          </span>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            Native Location
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Village, District, State"
+                            value={nativeLocation}
+                            onChange={(e) => setNativeLocation(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                          <span className="text-[11px] text-slate-500 mt-0.5 block">
+                            Tip: Village, District, State
+                          </span>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                            PIN # of Native Location
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={6}
+                            placeholder="e.g. 500081"
+                            value={pinCode}
+                            onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* STEP 3 — PROFESSIONAL DETAILS */}
-                {step === 3 && (
-                  <div className="space-y-4">
+                {/* STEP 2 — WORK & INVOLVEMENT (Merged Steps 3 & 5) */}
+                {step === 2 && (
+                  <div className="space-y-5">
                     <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 3 &mdash; Professional details
+                      Step 2 &mdash; Professional details &amp; Involvement
                     </h3>
                     <div>
                       <label className="block text-xs font-bold text-[#0A224E] mb-2">
@@ -1030,298 +1165,155 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                         ))}
                       </div>
                     </div>
+                    {/* How you'd like to be involved — Dropdown (SEA-007) */}
+                    <div className="pt-4 border-t border-slate-200 space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                          How you&rsquo;d like to be involved *
+                        </label>
+                        <select
+                          value={joinAs}
+                          onChange={(e) => setJoinAs(e.target.value as InvolveRole)}
+                          className="w-full sm:w-96 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold text-[#0A224E]"
+                        >
+                          <option value="Member">Member — Join the community &amp; attend activities</option>
+                          <option value="Mentor">Mentor — Guide members or students with your experience</option>
+                          <option value="Volunteer">Volunteer — Help run events, campaigns &amp; college sessions</option>
+                        </select>
+                      </div>
+
+                      {(joinAs === 'Mentor' || joinAs === 'Volunteer') && (
+                        <div className="p-5 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4">
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-2">
+                              I can contribute by *
+                            </label>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {CONTRIBUTE_OPTIONS.map((c) => (
+                                <label key={c} className="flex items-center gap-2 text-xs cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={contributeBy.includes(c)}
+                                    onChange={() => toggleItem(contributeBy, setContributeBy, c)}
+                                  />
+                                  <span>{c}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              Availability
+                            </label>
+                            <select
+                              value={availability}
+                              onChange={(e) => setAvailability(e.target.value)}
+                              className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
+                            >
+                              {[
+                                'A few hours a month',
+                                'Weekends',
+                                'Weekday evenings',
+                                'Occasionally',
+                              ].map((a) => (
+                                <option key={a} value={a}>
+                                  {a}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                {/* STEP 4 — INTERESTS */}
+                {/* STEP 3 — INTERESTS (Multi-selection Frame, SEA-005 & SEA-006) */}
+                {step === 3 && (
+                  <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-lg font-extrabold text-[#0A224E]">
+                        Step 3 &mdash; Interests
+                      </h3>
+                      <span className="text-xs font-bold text-[#0063C6] bg-[#0063C6]/10 px-3 py-1 rounded-full">
+                        {interestedIn.length} selected
+                      </span>
+                    </div>
+
+                    <div className="p-4 sm:p-5 rounded-2xl border-2 border-[#0063C6]/25 bg-[#F7F9FC] space-y-3">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#0A224E]">
+                        I&rsquo;m interested in * (multi-selection frame &mdash; pick 1 or more)
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                        {INTEREST_OPTIONS.map((opt) => {
+                          const isSelected = interestedIn.includes(opt);
+                          return (
+                            <label
+                              key={opt}
+                              className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                                isSelected
+                                  ? 'bg-[#0063C6] text-white border-[#0063C6] shadow-xs'
+                                  : 'bg-white text-[#0A224E] border-slate-200 hover:border-[#0063C6]'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleItem(interestedIn, setInterestedIn, opt)}
+                                className="accent-[#FF6600]"
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 4 — DECLARATION & CONSENT (Single Unified Consent Page, SEA-008) */}
                 {step === 4 && (
                   <div className="space-y-5">
                     <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 4 &mdash; Interests
+                      Step 4 &mdash; Declaration and consent
                     </h3>
 
-                    <div>
-                      <label className="block text-xs font-bold text-[#0A224E] mb-2">
-                        I&rsquo;m interested in * (pick at least 1)
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {INTEREST_OPTIONS.map((opt) => (
-                          <label
-                            key={opt}
-                            className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-[#F7F9FC]/60 text-xs cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={interestedIn.includes(opt)}
-                              onChange={() => toggleItem(interestedIn, setInterestedIn, opt)}
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
+                    <div className="p-5 sm:p-6 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0063C6]">
+                        SEA Membership Terms &amp; Declarations
+                      </p>
+                      <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed list-disc list-inside">
+                        <li>
+                          I confirm that all information provided in this form is true and accurate, and that I am <strong>18 years or older</strong>.
+                        </li>
+                        <li>
+                          I agree to abide by <strong>SEA&rsquo;s Code of Conduct</strong> and treat all fellow members respectfully.
+                        </li>
+                        <li>
+                          I understand that SEA is an independent community working through awareness, social initiatives, and constructive dialogue.
+                        </li>
+                        <li>
+                          I consent to SEA processing my personal data for membership, communication, and community activities in accordance with the Privacy Policy (with the right to withdraw consent anytime).
+                        </li>
+                      </ul>
 
-                    <div>
-                      <label className="block text-xs font-bold text-[#0A224E] mb-2">
-                        Interest circles to join (optional)
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {INTEREST_CIRCLES.map((c) => {
-                          const selected = interestCircles.includes(c.name);
-                          return (
-                            <button
-                              key={c.name}
-                              type="button"
-                              onClick={() => toggleItem(interestCircles, setInterestCircles, c.name)}
-                              className={`px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
-                                selected
-                                  ? 'bg-[#0063C6] text-white border-[#0063C6]'
-                                  : 'bg-white text-[#0A224E] border-slate-300'
-                              }`}
-                            >
-                              {c.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-[#0A224E] mb-2">
-                        Preferred language (optional)
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {LANGUAGE_OPTIONS.map((l) => {
-                          const selected = preferredLanguages.includes(l);
-                          return (
-                            <button
-                              key={l}
-                              type="button"
-                              onClick={() =>
-                                toggleItem(preferredLanguages, setPreferredLanguages, l)
-                              }
-                              className={`px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
-                                selected
-                                  ? 'bg-[#0A224E] text-white border-[#0A224E]'
-                                  : 'bg-white text-[#0A224E] border-slate-300'
-                              }`}
-                            >
-                              {l}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                      <div>
-                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                          A local concern you&rsquo;d like SEA to look into (optional)
-                        </label>
-                        <select
-                          value={localConcernType}
-                          onChange={(e) => setLocalConcernType(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white mb-2"
-                        >
-                          <option value="">None / Skip</option>
-                          <option value="Traffic & commute">Traffic &amp; commute</option>
-                          <option value="Public transport">Public transport</option>
-                          <option value="Safe travel at night">Safe travel at night</option>
-                          <option value="Civic amenities">Civic amenities</option>
-                          <option value="Public health">Public health</option>
-                          <option value="Other">Other</option>
-                        </select>
-                        {localConcernType && (
-                          <input
-                            type="text"
-                            placeholder="Short area note (used only to spot common concerns)"
-                            value={localConcernNote}
-                            onChange={(e) => setLocalConcernNote(e.target.value)}
-                            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"
-                          />
-                        )}
-                      </div>
-
-                      <div className="space-y-3">
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            How did you hear about SEA?
-                          </label>
-                          <select
-                            value={hearAbout}
-                            onChange={(e) => setHearAbout(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"
-                          >
-                            {['Friend / Colleague', 'LinkedIn', 'WhatsApp', 'Event', 'News', 'Other'].map(
-                              (h) => (
-                                <option key={h} value={h}>
-                                  {h}
-                                </option>
-                              )
-                            )}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Referred by (SEA Member ID, optional)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. SEA-TS-HYD-000123"
-                            value={referredBy}
-                            onChange={(e) => setReferredBy(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* STEP 5 — HOW YOU'D LIKE TO BE INVOLVED */}
-                {step === 5 && (
-                  <div className="space-y-5">
-                    <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 5 &mdash; How you&rsquo;d like to be involved
-                    </h3>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {[
-                        {
-                          role: 'Member' as InvolveRole,
-                          desc: 'Joins the community and takes part in activities.',
-                        },
-                        {
-                          role: 'Mentor' as InvolveRole,
-                          desc: 'Also guides other members or students with your experience.',
-                        },
-                        {
-                          role: 'Volunteer' as InvolveRole,
-                          desc: 'Also helps run events, campaigns and college sessions.',
-                        },
-                      ].map((card) => (
+                      <div className="pt-2">
                         <button
-                          key={card.role}
                           type="button"
-                          onClick={() => setJoinAs(card.role)}
-                          className={`text-left p-5 rounded-2xl border-2 transition-all cursor-pointer ${
-                            joinAs === card.role
-                              ? 'border-[#0063C6] bg-[#F7F9FC]'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
+                          onClick={() => setConsentAgreed((prev) => !prev)}
+                          className={`inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-extrabold border-2 transition-all cursor-pointer ${
+                            consentAgreed
+                              ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
+                              : 'bg-white border-[#0063C6] text-[#0063C6] hover:bg-[#0063C6]/5'
                           }`}
                         >
-                          <p className="text-sm font-extrabold text-[#0A224E]">{card.role}</p>
-                          <p className="text-xs text-slate-600 mt-1">{card.desc}</p>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{consentAgreed ? 'I agree ✓' : 'I agree'}</span>
                         </button>
-                      ))}
+                      </div>
                     </div>
 
-                    {(joinAs === 'Mentor' || joinAs === 'Volunteer') && (
-                      <div className="p-5 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4">
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-2">
-                            I can contribute by *
-                          </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {CONTRIBUTE_OPTIONS.map((c) => (
-                              <label key={c} className="flex items-center gap-2 text-xs cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={contributeBy.includes(c)}
-                                  onChange={() => toggleItem(contributeBy, setContributeBy, c)}
-                                />
-                                <span>{c}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Availability
-                          </label>
-                          <select
-                            value={availability}
-                            onChange={(e) => setAvailability(e.target.value)}
-                            className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                          >
-                            {[
-                              'A few hours a month',
-                              'Weekends',
-                              'Weekday evenings',
-                              'Occasionally',
-                            ].map((a) => (
-                              <option key={a} value={a}>
-                                {a}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* STEP 6 — DECLARATION & CONSENT */}
-                {step === 6 && (
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-extrabold text-[#0A224E]">
-                      Step 6 &mdash; Declaration and consent
-                    </h3>
-                    <div className="space-y-3 text-xs text-slate-700">
-                      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={declAgeTrue}
-                          onChange={(e) => setDeclAgeTrue(e.target.checked)}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          I confirm that the information I have given is true and that I am 18 years
-                          or older. <strong className="text-[#FF6600]">(required)</strong>
-                        </span>
-                      </label>
-
-                      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={declConduct}
-                          onChange={(e) => setDeclConduct(e.target.checked)}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          I agree to follow SEA&rsquo;s Code of Conduct.{' '}
-                          <strong className="text-[#FF6600]">(required)</strong>
-                        </span>
-                      </label>
-
-                      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={declNeutral}
-                          onChange={(e) => setDeclNeutral(e.target.checked)}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          I understand that SEA is an independent community that works through
-                          awareness, social initiatives and constructive dialogue.{' '}
-                          <strong className="text-[#FF6600]">(required)</strong>
-                        </span>
-                      </label>
-
-                      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F7F9FC] border border-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={declPrivacy}
-                          onChange={(e) => setDeclPrivacy(e.target.checked)}
-                          className="mt-0.5"
-                        />
-                        <span>
-                          I consent to SEA processing my personal data for membership, communication
-                          and activities, as described in the Privacy Policy. I can withdraw consent
-                          at any time. <strong className="text-[#FF6600]">(required)</strong>
-                        </span>
-                      </label>
-
+                    <div className="space-y-2.5 text-xs text-slate-700">
                       <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer">
                         <input
                           type="checkbox"
@@ -1330,8 +1322,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                           className="mt-0.5"
                         />
                         <span>
-                          Send me job alerts, event updates and newsletters on WhatsApp / email.
-                          (optional)
+                          Send me job alerts, event updates and newsletters on WhatsApp / email. (optional)
                         </span>
                       </label>
 
@@ -1343,8 +1334,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                           className="mt-0.5"
                         />
                         <span>
-                          List me in the members-only directory so other members can find me by skill
-                          and city. (optional)
+                          List me in the members-only directory so other members can find me by skill and city. (optional)
                         </span>
                       </label>
                     </div>
@@ -1366,7 +1356,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                     <div />
                   )}
 
-                  {step < 6 ? (
+                  {step < 4 ? (
                     <button
                       type="button"
                       onClick={handleNext}

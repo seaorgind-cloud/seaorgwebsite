@@ -19,8 +19,7 @@ export interface FocusAreaSpec {
     | 'learn'
     | 'mentorship'
     | 'wellbeing'
-    | 'social-impact'
-    | 'civic-connect';
+    | 'social-impact';
   num: string;
   title: string;
   shortDesc: string;
@@ -83,15 +82,6 @@ export const FOCUS_AREAS: FocusAreaSpec[] = [
       'Career guidance for college students, awareness drives and community service.',
     whatMembersGet: 'Volunteering for students, citizens and social causes',
     ctaLabel: 'See our initiatives',
-  },
-  {
-    id: 'civic-connect',
-    num: '07',
-    title: 'Civic Connect',
-    shortDesc:
-      'Common local concerns shared constructively with local bodies.',
-    whatMembersGet: 'Common local concerns shared constructively with local bodies',
-    ctaLabel: 'Learn about Civic Connect',
   },
 ];
 

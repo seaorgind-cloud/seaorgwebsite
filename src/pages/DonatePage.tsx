@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { DonationRecord, RouteKey, User } from '../types';
 import { launchRazorpayDonation } from '../services/razorpayService';
 import {
@@ -6,6 +6,8 @@ import {
   dispatchDonationReceiptEmail,
   downloadDonationReceipt,
 } from '../utils/donationReceiptService';
+import { MemberAuthGate } from '../components/MemberAuthGate';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   HeartHandshake,
@@ -20,6 +22,7 @@ import {
 interface DonatePageProps {
   currentUser: User | null;
   onNavigate: (route: RouteKey) => void;
+  onOpenLogin?: () => void;
   onRefreshData: () => void;
   onShowToast: (title: string, message: string, type: 'success' | 'info' | 'error') => void;
 }
@@ -36,9 +39,11 @@ const DONATION_PURPOSES = [
 export const DonatePage: React.FC<DonatePageProps> = ({
   currentUser,
   onNavigate,
+  onOpenLogin,
   onRefreshData,
   onShowToast,
 }) => {
+  const isRegisteredMember = Boolean(currentUser);
   const [amount, setAmount] = useState<number>(0);
   const [customAmount, setCustomAmount] = useState<string>('');
   const [purpose, setPurpose] = useState<string>(DONATION_PURPOSES[0]);
@@ -51,6 +56,16 @@ export const DonatePage: React.FC<DonatePageProps> = ({
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [completedDonation, setCompletedDonation] = useState<DonationRecord | null>(null);
   const [emailStatusMsg, setEmailStatusMsg] = useState<string>('');
+
+  useEffect(() => {
+    if (currentUser) {
+      setDonorName(currentUser.name || '');
+      setDonorEmail(currentUser.email || '');
+      setDonorPhone(currentUser.phone || '');
+      setDonorCity(currentUser.city || '');
+      setMemberId(currentUser.memberId || '');
+    }
+  }, [currentUser]);
 
   const handleCustomAmountChange = (val: string) => {
     setCustomAmount(val);
@@ -163,14 +178,22 @@ export const DonatePage: React.FC<DonatePageProps> = ({
   return (
     <div className="bg-white">
       <EditorialPageBanner
-        eyebrow="Support Our Community • Open to All"
+        eyebrow="Support Our Community • Registered SEA Members"
         title="Donate to SEA"
-        subtitle="Open to SEA members, tech professionals, families, and well-wishers. Every rupee helps fund college career sessions, health camps, and community initiatives."
+        subtitle="Member registration is required before contributing. Every rupee helps fund college career sessions, health camps, and community initiatives."
       />
 
       <section className="py-12 bg-[#F0F5FB]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          {completedDonation ? (
+          {!isRegisteredMember ? (
+            <div className="max-w-xl mx-auto">
+              <MemberAuthGate
+                actionLabel="make a contribution through the SEA payment gateway"
+                onOpenLogin={() => onOpenLogin && onOpenLogin()}
+                onJoin={onNavigate}
+              />
+            </div>
+          ) : completedDonation ? (
             <div className="bg-white rounded-3xl border-2 border-[#0063C6] p-8 sm:p-10 shadow-lg space-y-6">
               <div className="text-center space-y-3">
                 <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
@@ -272,8 +295,7 @@ export const DonatePage: React.FC<DonatePageProps> = ({
                       Contribution Details
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      No SEA membership login required — anyone can contribute and receive an
-                      email receipt.
+                      Registered SEA Member contribution &mdash; instant receipt dispatched via email.
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F7F9FC] border border-slate-200 text-[11px] font-bold text-[#0063C6]">
@@ -347,6 +369,7 @@ export const DonatePage: React.FC<DonatePageProps> = ({
                       onChange={(e) => setDonorEmail(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F9FC] border border-slate-300 text-xs text-[#0A224E]"
                     />
+                    <ActiveEmailNotice />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#0A224E] mb-1">

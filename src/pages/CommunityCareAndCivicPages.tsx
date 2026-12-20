@@ -1,23 +1,17 @@
 import React, { useState } from 'react';
-import type { CivicConcern, EventItem, RouteKey, User } from '../types';
+import type { EventItem, RouteKey, User } from '../types';
 import {
-  APPROACH_STATEMENT,
   INITIATIVES_IN_ACTION,
   TELE_MANAS_HELPLINE,
 } from '../data/seaContent';
-import { saveConcern, saveFormSubmission } from '../services/storage';
-import { MemberAuthGate } from '../components/MemberAuthGate';
+import { saveFormSubmission } from '../services/storage';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   HeartPulse,
   PhoneCall,
-  AlertCircle,
-  Calendar,
   HandHeart,
   GraduationCap,
   ShieldCheck,
-  Landmark,
-  CheckCircle2,
   X,
 } from 'lucide-react';
 
@@ -37,16 +31,8 @@ interface WellbeingPageProps extends SharedProps {
 }
 
 export const WellbeingPage: React.FC<WellbeingPageProps> = ({
-  events,
   onNavigate,
-  onRegisterEvent,
-  onShowToast,
 }) => {
-  const wellbeingEvents = events
-    .filter((e) => e.category === 'Wellbeing session' || e.category === 'Health camp')
-    .slice(0, 3);
-
-  const displayEvents = wellbeingEvents.length > 0 ? wellbeingEvents : events.slice(0, 3);
 
   return (
     <div className="bg-white">
@@ -176,82 +162,41 @@ export const WellbeingPage: React.FC<WellbeingPageProps> = ({
             </div>
           </div>
 
-          {/* Wellbeing Calendar */}
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-extrabold text-[#0A224E]">Wellbeing calendar</h2>
-              <p className="text-xs text-slate-600 mt-1">
-                One wellbeing session every month, alternating between physical, mental and
-                financial topics.
-              </p>
+          {/* Health Insurance & Family Protection (SEA-014) */}
+          <div className="p-6 sm:p-8 rounded-2xl border border-slate-200 bg-[#F7F9FC] space-y-4">
+            <div className="flex items-center gap-2.5 text-[#0063C6]">
+              <ShieldCheck className="w-5 h-5" />
+              <h2 className="text-xl font-extrabold text-[#0A224E]">Health insurance</h2>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {displayEvents.map((evt) => (
-                <div
-                  key={evt.id}
-                  className="p-5 rounded-2xl border border-slate-200 bg-[#F7F9FC] flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-1.5">
-                    <span className="text-[10px] font-extrabold uppercase text-[#FF6600]">
-                      {evt.category}
-                    </span>
-                    <h3 className="text-sm font-extrabold text-[#0A224E]">{evt.title}</h3>
-                    <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#0063C6]" />
-                      <span>
-                        {evt.date} &bull; {evt.time}
-                      </span>
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => onRegisterEvent(evt)}
-                    className="w-full py-2 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Join session
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Disclaimer */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3 text-xs text-slate-600">
-            <AlertCircle className="w-4 h-4 text-[#0063C6] shrink-0 mt-0.5" />
-            <p>
-              <strong>Important note:</strong> Wellbeing content and sessions are for general
-              awareness only. They are not medical, psychological or financial advice. Please consult
-              a qualified professional for advice about your situation.
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Employer-provided group health insurance ends the moment you switch jobs or take a
+              career break. SEA helps IT and ITES professionals understand and plan personal and
+              family health coverage early so unexpected hospitalisation never becomes a financial
+              crisis.
             </p>
-          </div>
-
-          {/* CTA */}
-          <div className="flex flex-wrap gap-3">
-            <button
-              onClick={() => onNavigate('events')}
-              className="px-6 py-3 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
-            >
-              Join a wellbeing session
-            </button>
-            <button
-              onClick={() => onNavigate('news')}
-              className="px-6 py-3 rounded-full bg-white border border-slate-300 text-[#0A224E] text-xs font-bold cursor-pointer"
-            >
-              Read the guides
-            </button>
-            <button
-              onClick={() => {
-                saveFormSubmission('wellbeing_facilitator', { interested: true });
-                onShowToast(
-                  'Facilitator Interest Noted',
-                  'Thank you! Visit Volunteer or complete enrollment to facilitate peer circles.',
-                  'success'
-                );
-                onNavigate('volunteer');
-              }}
-              className="px-6 py-3 rounded-full bg-[#F7F9FC] border border-slate-300 text-[#0A224E] text-xs font-bold cursor-pointer"
-            >
-              Volunteer as a wellbeing facilitator
-            </button>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-1">
+                <h3 className="font-extrabold text-[#0A224E]">Personal &amp; Family Floater</h3>
+                <p className="text-slate-600 leading-relaxed">
+                  Keeping an independent personal or family floater policy alongside corporate
+                  group cover ensures continuity between job changes and career breaks.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-1">
+                <h3 className="font-extrabold text-[#0A224E]">Parents&rsquo; Medical Cover</h3>
+                <p className="text-slate-600 leading-relaxed">
+                  Comparing co-pay limits, room-rent caps, waiting periods, and super top-up
+                  plans to protect senior parents without exhausting savings.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-1">
+                <h3 className="font-extrabold text-[#0A224E]">Cashless Claims Checklist</h3>
+                <p className="text-slate-600 leading-relaxed">
+                  Understanding network hospitals, pre-authorisation timelines, non-payable items,
+                  and claim reimbursement documentation.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -487,310 +432,6 @@ export const SocialImpactPage: React.FC<SharedProps> = ({ onNavigate, onShowToas
           </form>
         </div>
       )}
-    </div>
-  );
-};
-
-/* =========================================================
-   10. CIVIC CONNECT PAGE
-   ========================================================= */
-interface CivicConnectPageProps extends SharedProps {
-  concerns: CivicConcern[];
-  onRefreshData: () => void;
-}
-
-export const CivicConnectPage: React.FC<CivicConnectPageProps> = ({
-  concerns,
-  currentUser,
-  onNavigate,
-  onOpenLogin,
-  onRefreshData,
-  onShowToast,
-}) => {
-  const isMember = Boolean(currentUser && currentUser.role === 'member');
-  const [name, setName] = useState(isMember ? currentUser?.name || '' : '');
-  const [memberId, setMemberId] = useState(isMember ? currentUser?.memberId || '' : '');
-  const [cityArea, setCityArea] = useState('');
-  const [concernType, setConcernType] = useState('Commute and traffic');
-  const [description, setDescription] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [suggestion, setSuggestion] = useState('');
-
-  const handleConcernSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isMember) {
-      onShowToast('Membership Required', 'Please sign in or Join SEA to submit a civic concern.', 'info');
-      if (onOpenLogin) onOpenLogin();
-      return;
-    }
-    const newConcern: CivicConcern = {
-      id: `cc-${Date.now()}`,
-      name: name.trim(),
-      memberId: memberId.trim() || undefined,
-      cityArea: cityArea.trim(),
-      concernType,
-      description: description.trim().slice(0, 500),
-      landmark: landmark.trim() || undefined,
-      suggestion: suggestion.trim() || undefined,
-      submittedAt: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-      status: 'Under Review',
-    };
-    saveConcern(newConcern);
-    onRefreshData();
-    setDescription('');
-    setLandmark('');
-    setSuggestion('');
-    onShowToast(
-      'Community Concern Shared',
-      'Thank you for helping improve our communities. SEA reviews common concerns constructively.',
-      'success'
-    );
-  };
-
-  return (
-    <div className="bg-white">
-      <EditorialPageBanner
-        eyebrow="10 • Civic Connect"
-        title="Working with local bodies, for better communities"
-        subtitle="When many of us face the same everyday challenge, we share it — constructively."
-      />
-
-      <section className="py-12 border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          {/* Opening Approach */}
-          <div className="p-6 sm:p-8 rounded-2xl bg-[#F7F9FC] border-l-4 border-[#0063C6] border-y border-r border-slate-200 space-y-3">
-            <h2 className="text-lg font-extrabold text-[#0A224E] flex items-center gap-2">
-              <Landmark className="w-5 h-5 text-[#0063C6]" />
-              <span>Our approach</span>
-            </h2>
-            <p className="text-sm text-slate-700 leading-relaxed">{APPROACH_STATEMENT}</p>
-          </div>
-
-          {/* Typical Topics & How It Works */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="p-6 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="text-lg font-extrabold text-[#0A224E]">
-                The kind of concerns we share
-              </h3>
-              <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
-                <li>
-                  &bull; <strong>Commute and traffic:</strong> Congestion points near major IT
-                  corridors.
-                </li>
-                <li>
-                  &bull; <strong>Public transport:</strong> Bus and metro connectivity and last-mile
-                  options.
-                </li>
-                <li>
-                  &bull; <strong>Safe travel:</strong> Lighting, footpaths and safe late-night
-                  options.
-                </li>
-                <li>
-                  &bull; <strong>Civic amenities:</strong> Roads, drainage and pedestrian crossings
-                  near IT hubs.
-                </li>
-                <li>
-                  &bull; <strong>Public health:</strong> Participation in vaccination and screening
-                  drives.
-                </li>
-              </ul>
-              <p className="text-[11px] font-semibold text-[#FF6600] pt-1">
-                We do not take up individual workplace matters, employment concerns or legal cases.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="text-lg font-extrabold text-[#0A224E]">How it works</h3>
-              <ol className="text-xs text-slate-600 space-y-2 list-decimal list-inside leading-relaxed">
-                <li>You share a concern through the form below.</li>
-                <li>
-                  We look for common ground &mdash; checking whether many members face the same
-                  issue.
-                </li>
-                <li>We prepare a constructive note with practical suggestions.</li>
-                <li>
-                  We share it respectfully with the relevant local department or local body, and
-                  offer volunteer help where we can.
-                </li>
-                <li>We keep members informed of updates.</li>
-              </ol>
-            </div>
-          </div>
-
-          {/* Share a community concern Form */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form
-              onSubmit={handleConcernSubmit}
-              className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4"
-            >
-              <h3 className="text-xl font-extrabold text-[#0A224E]">Share a community concern</h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">Your name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                    Member ID (optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="SEA-TS-HYD-..."
-                    value={memberId}
-                    onChange={(e) => setMemberId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                    City and area *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. City & Area / IT Corridor"
-                    value={cityArea}
-                    onChange={(e) => setCityArea(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                    Type of concern
-                  </label>
-                  <select
-                    value={concernType}
-                    onChange={(e) => setConcernType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  >
-                    <option value="Commute and traffic">Commute and traffic</option>
-                    <option value="Public transport">Public transport</option>
-                    <option value="Safe travel at night">Safe travel at night</option>
-                    <option value="Civic amenities">Civic amenities</option>
-                    <option value="Public health">Public health</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs font-bold text-[#0A224E] mb-1">
-                  <label>Description *</label>
-                  <span className="text-slate-400">{description.length}/500</span>
-                </div>
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  required
-                  placeholder="Describe the everyday local issue clearly..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-white border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                    Location or landmark
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Raidurg Metro / Waverock"
-                    value={landmark}
-                    onChange={(e) => setLandmark(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                    Practical suggestion (if any)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Constructive idea for local body"
-                    value={suggestion}
-                    onChange={(e) => setSuggestion(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              {!isMember ? (
-                <MemberAuthGate
-                  actionLabel="share a local concern with SEA"
-                  onOpenLogin={() => onOpenLogin && onOpenLogin()}
-                  onJoin={onNavigate}
-                  compact
-                />
-              ) : (
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
-                >
-                  Share a concern
-                </button>
-              )}
-            </form>
-
-            {/* Right Sidebar Note + Live Community Log */}
-            <div className="lg:col-span-5 space-y-5">
-              <div className="p-5 rounded-2xl bg-[#0A224E] text-white text-xs leading-relaxed space-y-2">
-                <p className="font-bold text-[#FF6600] uppercase tracking-wider text-[10px]">
-                  How submissions are reviewed
-                </p>
-                <p>
-                  Thank you for helping improve our communities. SEA reviews concerns that affect
-                  many members and shares them constructively with the authorities concerned. We may
-                  not be able to act on every submission individually.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0A224E]">
-                  Recent Constructive Notes ({concerns.length})
-                </h4>
-                {concerns.length === 0 ? (
-                  <p className="p-4 rounded-2xl border border-slate-200 bg-[#F7F9FC] text-xs text-slate-600">
-                    No community concerns submitted yet. Share a common local concern using the form.
-                  </p>
-                ) : (
-                  concerns.slice(0, 3).map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-4 rounded-2xl border border-slate-200 bg-white space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-[#0063C6]">{c.concernType}</span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F7F9FC] border border-slate-200 text-[#0A224E] flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-[#FF6600]" />
-                          {c.status}
-                        </span>
-                      </div>
-                      <p className="text-xs font-bold text-[#0A224E]">{c.cityArea}</p>
-                      <p className="text-[11px] text-slate-600">{c.description}</p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 };

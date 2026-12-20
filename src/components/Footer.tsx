@@ -95,7 +95,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onNavigateAdmin }) =
                 { route: 'mentorship' as RouteKey, label: 'Mentorship' },
                 { route: 'wellbeing' as RouteKey, label: 'Wellbeing' },
                 { route: 'social-impact' as RouteKey, label: 'Social Impact' },
-                { route: 'civic-connect' as RouteKey, label: 'Civic Connect' },
               ].map((item) => (
                 <li key={item.route}>
                   <button

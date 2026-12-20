@@ -7,7 +7,6 @@ import type {
   FacebookConfig,
   FacebookPostRecord,
   MemberApplication,
-  CivicConcern,
   RazorpayConfig,
 } from '../types';
 import {
@@ -26,12 +25,11 @@ import {
   getStoredNews,
   getStoredApplications,
   saveApplication,
-  getStoredConcerns,
-  saveConcern,
   getStoredDonations,
   getStoredTickets,
 } from '../services/storage';
 import { AdminMemberDetailsView } from '../components/AdminMemberDetailsView';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import {
   getRazorpayConfig,
   saveRazorpayConfig,
@@ -95,7 +93,6 @@ type AdminMenuKey =
   | 'overview'
   | 'applications'
   | 'donations'
-  | 'concerns'
   | 'events'
   | 'campaigns'
   | 'news'
@@ -328,6 +325,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [eventRegDeadlineDate, setEventRegDeadlineDate] = useState('');
   const [eventRegDeadlineTime, setEventRegDeadlineTime] = useState('23:59');
   const [eventLocation, setEventLocation] = useState('');
+  const [eventYoutubeUrl, setEventYoutubeUrl] = useState('');
   const [eventImageUrl, setEventImageUrl] = useState('');
   const [eventDescription, setEventDescription] = useState('');
   const [eventMembersOnly, setEventMembersOnly] = useState(false);
@@ -344,13 +342,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [campContent, setCampContent] = useState('');
 
   // NEWS FORM STATE
+  const newsFormRef = useRef<HTMLFormElement>(null);
+  const newsPhotoInputRef = useRef<HTMLInputElement>(null);
+  const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCategory, setNewsCategory] = useState<NewsItem['category']>('Community');
   const [newsDate, setNewsDate] = useState('');
   const [newsAuthor, setNewsAuthor] = useState('');
   const [newsSummary, setNewsSummary] = useState('');
   const [newsContent, setNewsContent] = useState('');
-  const [newsImageUrl, setNewsImageUrl] = useState('');
+  const [newsImageUrls, setNewsImageUrls] = useState<string[]>([]);
 
   // FACEBOOK & RAZORPAY CONFIG STATE
   const [fbConfig, setFbConfig] = useState<FacebookConfig>(getFacebookConfig());
@@ -370,7 +371,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const allCampaigns = getStoredCampaigns();
   const allNews = getStoredNews();
   const allApplications = getStoredApplications();
-  const allConcerns = getStoredConcerns();
   const allDonations = getStoredDonations();
   const allTickets = getStoredTickets();
   const totalDonatedAmount = allDonations.reduce((acc, d) => acc + (d.amount || 0), 0);
@@ -617,6 +617,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEventRegDeadlineDate('');
     setEventRegDeadlineTime('23:59');
     setEventLocation('');
+    setEventYoutubeUrl('');
     setEventImageUrl('');
     setEventDescription('');
     setEventMembersOnly(false);
@@ -636,6 +637,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEventRegDeadlineDate(parsedDeadline.date);
     setEventRegDeadlineTime(parsedDeadline.time);
     setEventLocation(evt.location);
+    setEventYoutubeUrl(evt.youtubeUrl || '');
     setEventImageUrl(evt.imageUrl);
     setEventDescription(evt.description);
     setEventMembersOnly(Boolean(evt.membersOnly));
@@ -664,6 +666,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       date: formattedDate,
       time: formattedTime,
       registrationDeadline,
+      youtubeUrl: eventYoutubeUrl.trim() || undefined,
       location: eventLocation.trim() || 'Online Live Stream',
       isOnline:
         eventLocation.toLowerCase().includes('online') ||
@@ -748,21 +751,77 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     onShowToast('Initiative Launched', `"${newCampaign.title}" is live!`, 'success');
   };
 
+  const resetNewsForm = () => {
+    setEditingNewsId(null);
+    setNewsTitle('');
+    setNewsCategory('Community');
+    setNewsDate('');
+    setNewsAuthor('');
+    setNewsSummary('');
+    setNewsContent('');
+    setNewsImageUrls([]);
+  };
+
+  const handleStartEditNews = (n: NewsItem) => {
+    setEditingNewsId(n.id);
+    setNewsTitle(n.title);
+    setNewsCategory(n.category);
+    setNewsDate(parseReadableDateToIso(n.date));
+    setNewsAuthor(n.author || '');
+    setNewsSummary(n.summary);
+    setNewsContent(n.content);
+    const imgs =
+      n.imageUrls && n.imageUrls.length > 0
+        ? n.imageUrls
+        : n.imageUrl
+          ? [n.imageUrl]
+          : [];
+    setNewsImageUrls(imgs);
+    newsFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleNewsMultiPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    files.forEach((file) => {
+      if (!file.type.startsWith('image/')) return;
+      if (file.size > 5 * 1024 * 1024) {
+        onShowToast('File Skipped', `${file.name} exceeds 5MB limit.`, 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const result = ev.target?.result as string;
+        if (result) {
+          setNewsImageUrls((prev) => [...prev, result]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = '';
+  };
+
   const handleCreateNews = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newsTitle.trim() || !newsSummary.trim()) return;
 
+    const isEditing = Boolean(editingNewsId);
     const formattedNewsDate = newsDate
       ? formatDateToReadable(newsDate)
       : new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
+    const finalImages =
+      newsImageUrls.length > 0 ? newsImageUrls : [PRESET_NEWS_IMAGES[0].url];
+
     const newNews: NewsItem = {
-      id: `news-${Date.now()}`,
+      id: editingNewsId || `news-${Date.now()}`,
       title: newsTitle.trim(),
       category: newsCategory,
       summary: newsSummary.trim(),
       content: newsContent.trim() || newsSummary.trim(),
-      imageUrl: newsImageUrl.trim() || PRESET_NEWS_IMAGES[0].url,
+      imageUrl: finalImages[0],
+      imageUrls: finalImages,
       date: formattedNewsDate,
       readTime: '3 min read',
       author: newsAuthor.trim() || 'SEA Editorial Desk',
@@ -771,14 +830,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
     saveNews(newNews);
     onRefreshData();
-
-    setNewsTitle('');
-    setNewsCategory('Community');
-    setNewsDate('');
-    setNewsAuthor('');
-    setNewsSummary('');
-    setNewsContent('');
-    setNewsImageUrl('');
+    resetNewsForm();
 
     setCreatedSuccessItem({
       type: 'News Article',
@@ -786,7 +838,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       details: `${formattedNewsDate} • By ${newNews.author}`,
     });
 
-    onShowToast('Article Published', `"${newNews.title}" is published on the portal!`, 'success');
+    onShowToast(
+      isEditing ? 'Article Updated' : 'Article Published',
+      `"${newNews.title}" ${isEditing ? 'has been updated!' : 'is published on the portal!'}`,
+      'success'
+    );
   };
 
   const filteredMembers = members.filter(
@@ -802,7 +858,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     { key: 'overview', label: 'Overview & KPIs', icon: LayoutDashboard, badge: null },
     { key: 'applications', label: 'Enrollments', icon: Users, badge: allApplications.length },
     { key: 'donations', label: 'Donations & Payments', icon: CreditCard, badge: allDonations.length },
-    { key: 'concerns', label: 'Civic Connect', icon: MapPin, badge: allConcerns.length },
     { key: 'events', label: 'Events Hub', icon: Calendar, badge: allEvents.length },
     { key: 'campaigns', label: 'Social Initiatives', icon: HeartHandshake, badge: allCampaigns.length },
     { key: 'news', label: 'News & Resources', icon: Newspaper, badge: allNews.length },
@@ -872,7 +927,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 Secretariat Login
               </h1>
               <p className="text-xs text-slate-600">
-                Sign in to manage enrollments, events, civic notes and news.
+                Sign in to manage enrollments, events and news.
               </p>
             </div>
 
@@ -897,6 +952,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#F7F9FC] border border-slate-300 text-sm text-[#0A224E] focus:outline-none focus:ring-2 focus:ring-[#0063C6]"
                   />
                 </div>
+                <ActiveEmailNotice />
               </div>
 
               <div>
@@ -1498,55 +1554,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             )}
 
-            {/* CIVIC CONNECT */}
-            {activeMenu === 'concerns' && (
-              <div className="space-y-5">
-                <div>
-                  <h2 className="text-2xl font-extrabold text-[#0A224E]">
-                    Civic Connect Submissions
-                  </h2>
-                  <p className="text-xs text-slate-600 mt-1">
-                    Track common local concerns and update progress status for members.
-                  </p>
-                </div>
-                <div className="space-y-3">
-                  {allConcerns.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 text-xs shadow-2xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[#FF6600]">
-                          {c.concernType} &bull; {c.cityArea}
-                        </span>
-                        <select
-                          value={c.status}
-                          onChange={(e) => {
-                            saveConcern({
-                              ...c,
-                              status: e.target.value as CivicConcern['status'],
-                            });
-                            onRefreshData();
-                            onShowToast('Status Updated', 'Civic Connect status saved.', 'success');
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-300 text-[#0A224E] font-semibold"
-                        >
-                          <option value="Under Review">Under Review</option>
-                          <option value="Fact-Finding Survey">Fact-Finding Survey</option>
-                          <option value="Shared with Department">Shared with Department</option>
-                          <option value="Update Posted">Update Posted</option>
-                        </select>
-                      </div>
-                      <p className="text-[#0A224E] font-medium">{c.description}</p>
-                      <p className="text-slate-500">
-                        Submitted by {c.name} on {c.submittedAt}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* EVENTS HUB */}
             {activeMenu === 'events' && (
               <div className="space-y-6">
@@ -1724,6 +1731,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           />
                         </div>
                       </div>
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E] mb-1.5">
+                        YouTube Video / Stream Link (Optional)
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                        value={eventYoutubeUrl}
+                        onChange={(e) => setEventYoutubeUrl(e.target.value)}
+                        className="w-full px-4 py-2.5 rounded-xl bg-[#F7F9FC] border border-slate-300 text-sm text-[#0A224E]"
+                      />
                     </div>
 
                     <div className="md:col-span-2">
@@ -2131,13 +2151,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
 
                 <form
+                  ref={newsFormRef}
                   onSubmit={handleCreateNews}
                   className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-5"
                 >
-                  <h3 className="text-base font-extrabold text-[#0A224E] flex items-center gap-2">
-                    <Plus className="w-4 h-4 text-[#0063C6]" />
-                    <span>Publish News Article</span>
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-extrabold text-[#0A224E] flex items-center gap-2">
+                      {editingNewsId ? (
+                        <Pencil className="w-4 h-4 text-[#FF6600]" />
+                      ) : (
+                        <Plus className="w-4 h-4 text-[#0063C6]" />
+                      )}
+                      <span>{editingNewsId ? 'Edit Published News Article' : 'Publish News Article'}</span>
+                    </h3>
+                    {editingNewsId && (
+                      <button
+                        type="button"
+                        onClick={resetNewsForm}
+                        className="px-3.5 py-1.5 rounded-full border border-slate-300 text-xs font-bold text-[#0A224E] hover:border-rose-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Cancel Edit
+                      </button>
+                    )}
+                  </div>
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E] mb-1.5">
@@ -2195,13 +2231,92 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </div>
                   </div>
 
-                  <ImageUploadField
-                    label="Article Cover Photo *"
-                    sublabel="Upload photo from device"
-                    value={newsImageUrl}
-                    onChange={setNewsImageUrl}
-                    presetImages={PRESET_NEWS_IMAGES}
-                  />
+                  {/* Multi-Photo Regular Uploader (SEA-016) */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E]">
+                        Article Photos ({newsImageUrls.length} selected)
+                      </label>
+                      <span className="text-[11px] font-semibold text-[#0063C6]">
+                        Regular photos (any orientation &bull; upload multiple photos per article)
+                      </span>
+                    </div>
+
+                    <input
+                      ref={newsPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleNewsMultiPhotoUpload}
+                      className="hidden"
+                    />
+
+                    <div
+                      onClick={() => newsPhotoInputRef.current?.click()}
+                      className="border-2 border-dashed border-slate-300 hover:border-[#0063C6] bg-[#F7F9FC] rounded-2xl p-5 text-center cursor-pointer transition-all"
+                    >
+                      <UploadCloud className="w-6 h-6 text-[#0063C6] mx-auto mb-1.5" />
+                      <p className="text-xs font-bold text-[#0A224E]">
+                        Click to upload one or more regular photos
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Supports portrait, square or landscape photos &bull; PNG, JPG, WebP up to 5MB each
+                      </p>
+                    </div>
+
+                    {newsImageUrls.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                        {newsImageUrls.map((imgUrl, idx) => (
+                          <div
+                            key={`${idx}-${imgUrl.slice(0, 24)}`}
+                            className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 p-1"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`News photo ${idx + 1}`}
+                              className="w-full h-28 object-contain rounded-lg bg-white"
+                            />
+                            <div className="flex items-center justify-between pt-1 px-1">
+                              <span className="text-[10px] font-bold text-[#0063C6]">
+                                {idx === 0 ? 'Primary' : `Photo ${idx + 1}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNewsImageUrls((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                title="Remove Photo"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase self-center mr-1">
+                        Or add preset:
+                      </span>
+                      {PRESET_NEWS_IMAGES.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() =>
+                            setNewsImageUrls((prev) =>
+                              prev.includes(p.url) ? prev : [...prev, p.url]
+                            )
+                          }
+                          className="text-[11px] px-3 py-1 rounded-full border border-slate-200 bg-white text-[#0A224E] hover:border-[#0063C6] cursor-pointer flex items-center gap-1"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          <span>{p.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E] mb-1.5">
@@ -2232,7 +2347,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     type="submit"
                     className="w-full py-3.5 bg-[#0063C6] hover:bg-[#0052A3] text-white font-bold rounded-full text-sm cursor-pointer"
                   >
-                    Publish News Article
+                    {editingNewsId ? 'Save Updated Article' : 'Publish News Article'}
                   </button>
                 </form>
 
@@ -2250,20 +2365,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       <div className="min-w-0 flex-1">
                         <span className="text-[10px] font-bold text-[#FF6600] uppercase">
                           {n.category} &bull; {n.date}
+                          {n.imageUrls && n.imageUrls.length > 1
+                            ? ` • ${n.imageUrls.length} photos`
+                            : ''}
                         </span>
                         <h4 className="text-xs font-extrabold text-[#0A224E] truncate mt-0.5">
                           {n.title}
                         </h4>
                       </div>
-                      <button
-                        onClick={() => {
-                          deleteNews(n.id);
-                          onRefreshData();
-                        }}
-                        className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditNews(n)}
+                          title="Edit Article"
+                          className="p-2 text-[#0063C6] hover:bg-blue-50 rounded-xl cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingNewsId === n.id) resetNewsForm();
+                            deleteNews(n.id);
+                            onRefreshData();
+                          }}
+                          title="Delete Article"
+                          className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -2371,7 +2502,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 applications={allApplications}
                 tickets={allTickets}
                 donations={allDonations}
-                concerns={allConcerns}
                 selectedMemberKey={selectedMemberKey}
                 onSelectMemberKey={setSelectedMemberKey}
                 onUpdateApplicationStatus={handleUpdateApplicationStatus}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { NewsItem } from '../types';
 import { BLOG_STARTER_IDEAS, DOWNLOADABLE_GUIDES } from '../data/seaContent';
 import { saveFormSubmission, saveNewsletterSubscriber } from '../services/storage';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   FileDown,
@@ -109,11 +110,18 @@ export const NewsPage: React.FC<NewsPageProps> = ({ news, onShowToast }) => {
                 className="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:shadow-lg transition-all cursor-pointer"
               >
                 <div>
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-44 object-cover"
-                  />
+                  <div className="bg-slate-100 relative overflow-hidden">
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="w-full max-h-56 object-contain mx-auto bg-slate-100"
+                    />
+                    {item.imageUrls && item.imageUrls.length > 1 && (
+                      <span className="absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-[#0A224E]/85 text-white text-[10px] font-bold">
+                        +{item.imageUrls.length - 1} more photo{item.imageUrls.length > 2 ? 's' : ''}
+                      </span>
+                    )}
+                  </div>
                   <div className="p-5 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-bold">
                       <span className="text-[#FF6600] uppercase">{item.category}</span>
@@ -235,14 +243,17 @@ export const NewsPage: React.FC<NewsPageProps> = ({ news, onShowToast }) => {
                     }}
                     className="space-y-3"
                   >
-                    <input
-                      type="email"
-                      required
-                      placeholder="Email *"
-                      value={nlEmail}
-                      onChange={(e) => setNlEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#0A224E] text-xs"
-                    />
+                    <div>
+                      <input
+                        type="email"
+                        required
+                        placeholder="Email *"
+                        value={nlEmail}
+                        onChange={(e) => setNlEmail(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white text-[#0A224E] text-xs"
+                      />
+                      <ActiveEmailNotice dark />
+                    </div>
                     <input
                       type="text"
                       placeholder="Name (optional)"
@@ -300,11 +311,19 @@ export const NewsPage: React.FC<NewsPageProps> = ({ news, onShowToast }) => {
             <p className="text-xs text-slate-500">
               By {selectedArticle.author} &bull; {selectedArticle.readTime}
             </p>
-            <img
-              src={selectedArticle.imageUrl}
-              alt={selectedArticle.title}
-              className="w-full h-56 object-cover rounded-2xl"
-            />
+            <div className="space-y-3">
+              {(selectedArticle.imageUrls && selectedArticle.imageUrls.length > 0
+                ? selectedArticle.imageUrls
+                : [selectedArticle.imageUrl]
+              ).map((photo, idx) => (
+                <img
+                  key={`${idx}-${photo.slice(0, 24)}`}
+                  src={photo}
+                  alt={`${selectedArticle.title} photo ${idx + 1}`}
+                  className="w-full max-h-96 object-contain rounded-2xl bg-slate-100 border border-slate-200"
+                />
+              ))}
+            </div>
             <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
               {selectedArticle.content}
             </p>

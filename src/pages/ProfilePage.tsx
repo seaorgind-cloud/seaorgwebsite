@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { CivicConcern, EventItem, EventTicket, JobListing, RouteKey, User } from '../types';
+import type { EventItem, EventTicket, JobListing, RouteKey, User } from '../types';
 import {
   deleteUserAccount,
   getStoredTickets,
@@ -30,7 +30,6 @@ import {
   Briefcase,
   Compass,
   HandHeart,
-  Landmark,
   Trash2,
 } from 'lucide-react';
 
@@ -38,7 +37,6 @@ interface ProfilePageProps {
   currentUser: User | null;
   events: EventItem[];
   jobs: JobListing[];
-  concerns: CivicConcern[];
   initialTab?: PortalTab;
   onNavigate: (route: RouteKey) => void;
   onOpenLogin: () => void;
@@ -60,7 +58,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   currentUser,
   events,
   jobs,
-  concerns,
   initialTab = 'dashboard',
   onNavigate,
   onOpenLogin,
@@ -353,24 +350,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   className="text-xs font-bold text-[#0063C6] hover:underline cursor-pointer"
                 >
                   Find an initiative &rarr;
-                </button>
-              </div>
-
-              <div className="p-5 rounded-2xl border border-slate-200 bg-white space-y-2">
-                <span className="text-[10px] font-extrabold uppercase text-[#FF6600] flex items-center gap-1">
-                  <Landmark className="w-3.5 h-3.5" /> Concerns you&rsquo;ve shared
-                </span>
-                <h3 className="text-sm font-extrabold text-[#0A224E]">
-                  {concerns[0]?.concernType || 'Civic Connect Updates'}
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Status: <strong>{concerns[0]?.status || 'Active'}</strong>
-                </p>
-                <button
-                  onClick={() => onNavigate('civic-connect')}
-                  className="text-xs font-bold text-[#0063C6] hover:underline cursor-pointer"
-                >
-                  Open Civic Connect &rarr;
                 </button>
               </div>
             </div>

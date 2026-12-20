@@ -8,6 +8,7 @@ import {
 } from '../data/seaContent';
 import { saveFormSubmission } from '../services/storage';
 import { MemberAuthGate } from '../components/MemberAuthGate';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import { CheckCircle2, Mail, Phone, MapPin, Shield, ChevronDown } from 'lucide-react';
 
@@ -311,14 +312,17 @@ export const PartnerPage: React.FC<SupportingSharedProps> = ({ onShowToast }) =>
                 onChange={(e) => setContactPerson(e.target.value)}
                 className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
               />
-              <input
-                type="email"
-                required
-                placeholder="Email *"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-              />
+              <div>
+                <input
+                  type="email"
+                  required
+                  placeholder="Email *"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
+                />
+                <ActiveEmailNotice />
+              </div>
               <input
                 type="tel"
                 required
@@ -454,14 +458,17 @@ export const ContactPage: React.FC<SupportingSharedProps> = ({ onShowToast }) =>
                     onChange={(e) => setName(e.target.value)}
                     className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
                   />
-                  <input
-                    type="email"
-                    required
-                    placeholder="Email *"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
-                  />
+                  <div>
+                    <input
+                      type="email"
+                      required
+                      placeholder="Email *"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs"
+                    />
+                    <ActiveEmailNotice />
+                  </div>
                   <input
                     type="tel"
                     placeholder="Mobile (optional)"

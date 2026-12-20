@@ -4,6 +4,7 @@ import { INITIATIVES_IN_ACTION } from '../data/seaContent';
 import { saveEvent, saveFormSubmission, saveTicket } from '../services/storage';
 import { TicketPassModal } from '../components/TicketPassModal';
 import { MemberAuthGate } from '../components/MemberAuthGate';
+import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   formatRegistrationDeadline,
@@ -19,6 +20,7 @@ import {
   List,
   CalendarDays,
   PlusCircle,
+  ExternalLink,
 } from 'lucide-react';
 
 interface EventsPageProps {
@@ -310,6 +312,17 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                   >
                     Add to calendar
                   </button>
+                  {featuredEvent.youtubeUrl && (
+                    <a
+                      href={featuredEvent.youtubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Watch on YouTube</span>
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -461,6 +474,18 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                     >
                       Volunteer
                     </button>
+                    {evt.youtubeUrl && (
+                      <a
+                        href={evt.youtubeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Watch on YouTube"
+                        className="inline-flex items-center gap-1 px-3 py-2.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>YouTube</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}
@@ -598,9 +623,22 @@ export const EventsPage: React.FC<EventsPageProps> = ({
               </div>
             )}
 
-            <p className="text-xs text-slate-600 flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#0063C6]" />
-              <span>Venue: {selectedEvent.location}</span>
+            <p className="text-xs text-slate-600 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#0063C6]" />
+                <span>Venue: {selectedEvent.location}</span>
+              </span>
+              {selectedEvent.youtubeUrl && (
+                <a
+                  href={selectedEvent.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold hover:bg-rose-100"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Watch on YouTube</span>
+                </a>
+              )}
               <span className="ml-auto flex items-center gap-1 text-[#0063C6] font-bold">
                 <Users className="w-3.5 h-3.5" /> {selectedEvent.rsvpCount} registered
               </span>
@@ -718,14 +756,17 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                             onChange={(e) => setRegName(e.target.value)}
                             className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                           />
-                          <input
-                            type="email"
-                            required
-                            placeholder="Email *"
-                            value={regEmail}
-                            onChange={(e) => setRegEmail(e.target.value)}
-                            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
-                          />
+                          <div>
+                            <input
+                              type="email"
+                              required
+                              placeholder="Email *"
+                              value={regEmail}
+                              onChange={(e) => setRegEmail(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
+                            />
+                            <ActiveEmailNotice />
+                          </div>
                           <input
                             type="tel"
                             required
@@ -757,14 +798,17 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                             onChange={(e) => setRegName(e.target.value)}
                             className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                           />
-                          <input
-                            type="email"
-                            required
-                            placeholder="Email *"
-                            value={regEmail}
-                            onChange={(e) => setRegEmail(e.target.value)}
-                            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
-                          />
+                          <div>
+                            <input
+                              type="email"
+                              required
+                              placeholder="Email *"
+                              value={regEmail}
+                              onChange={(e) => setRegEmail(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
+                            />
+                            <ActiveEmailNotice />
+                          </div>
                           <input
                             type="tel"
                             required

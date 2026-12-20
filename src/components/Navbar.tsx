@@ -22,7 +22,7 @@ const MENU_GROUPS: MenuGroup[] = [
     label: 'Who we are',
     items: [
       { route: 'about', label: 'About Us', desc: 'Our vision, mission, values and neutral approach' },
-      { route: 'what-we-do', label: 'What We Do', desc: 'Seven focus areas for IT & ITES professionals' },
+      { route: 'what-we-do', label: 'What We Do', desc: 'Six focus areas for IT & ITES professionals' },
       { route: 'news', label: 'News & Resources', desc: 'Community stories, guides and The SEA Monthly' },
     ],
   },
@@ -36,7 +36,6 @@ const MENU_GROUPS: MenuGroup[] = [
       { route: 'mentorship', label: 'Mentorship', desc: 'Structured 1-to-1 guidance and mentoring circles' },
       { route: 'wellbeing', label: 'Wellbeing', desc: 'Physical, mental and financial wellbeing' },
       { route: 'social-impact', label: 'Social Impact', desc: 'College career sessions and community drives' },
-      { route: 'civic-connect', label: 'Civic Connect', desc: 'Constructive dialogue with local bodies' },
     ],
   },
   {
@@ -45,7 +44,7 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { route: 'events', label: 'Events', desc: 'Tech Talks, meet-ups, health camps & drives' },
       { route: 'volunteer', label: 'Volunteer', desc: 'Contribute time for students and civic initiatives' },
-      { route: 'donate', label: 'Donate to SEA', desc: 'Support community initiatives (open to all)' },
+      { route: 'donate', label: 'Donate to SEA', desc: 'Support community initiatives (member login required)' },
       { route: 'partner', label: 'Partner with us', desc: 'For companies, CSR teams, colleges, hospitals & NGOs' },
       { route: 'contact', label: 'Contact', desc: 'Reach the SEA team' },
       { route: 'faq', label: 'FAQ', desc: 'Answers on membership, privacy and approach' },

@@ -11,4 +11,7 @@ return [
   'db_pass' => 'YOUR_GODADDY_DB_PASSWORD',
   'from_email' => 'seaorgind@gmail.com',
   'from_name' => 'Software Employees Association (SEA)',
+  // Optional WhatsApp OTP Gateway (Meta Cloud API or provider webhook endpoint)
+  'whatsapp_api_url' => '',
+  'whatsapp_api_token' => '',
 ];

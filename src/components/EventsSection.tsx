@@ -23,6 +23,7 @@ import {
   Printer,
   Loader2,
   CheckCircle2,
+  ExternalLink,
 } from 'lucide-react';
 
 interface EventsSectionProps {
@@ -318,6 +319,18 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                               : `Register by ${formatRegistrationDeadline(event.registrationDeadline)}`}
                           </span>
                         </div>
+                      )}
+
+                      {event.youtubeUrl && (
+                        <a
+                          href={event.youtubeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold hover:bg-rose-100"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>Watch Session on YouTube</span>
+                        </a>
                       )}
 
                       {event.type === 'paid' && event.premiumDiscountPercent && (

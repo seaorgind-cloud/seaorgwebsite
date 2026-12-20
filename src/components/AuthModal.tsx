@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { MembershipTier, User } from '../types';
 import { getStoredUsers, setCurrentUser } from '../services/storage';
+import { ActiveEmailNotice } from './ActiveEmailNotice';
 import { X, Mail, ArrowRight, KeyRound } from 'lucide-react';
 
 interface AuthModalProps {
@@ -107,6 +108,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#0063C6]"
                   />
                 </div>
+                <ActiveEmailNotice />
               </div>
 
               <button

@@ -10,7 +10,6 @@ export type RouteKey =
   | 'mentorship'
   | 'wellbeing'
   | 'social-impact'
-  | 'civic-connect'
   | 'events'
   | 'news'
   | 'join'
@@ -70,6 +69,7 @@ export interface MemberApplication {
   fullName: string;
   gender: string;
   dob: string;
+  countryCode?: string;
   mobile: string;
   whatsappSame: boolean;
   whatsappNumber?: string;
@@ -78,6 +78,9 @@ export interface MemberApplication {
   state: string;
   city: string;
   area?: string;
+  workingLocation?: string;
+  livingLocation?: string;
+  nativeLocation?: string;
   pinCode?: string;
   currentStatus: string;
   sector: string;
@@ -122,6 +125,7 @@ export interface EventItem {
   date: string;
   time: string;
   registrationDeadline?: string;
+  youtubeUrl?: string;
   location: string;
   city?: string;
   isOnline: boolean;
@@ -210,6 +214,7 @@ export interface NewsItem {
   summary: string;
   content: string;
   imageUrl: string;
+  imageUrls?: string[];
   date: string;
   readTime: string;
   author: string;

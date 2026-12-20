@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import type {
   ApplicationStatus,
-  CivicConcern,
   DonationRecord,
   EventTicket,
   MemberApplication,
@@ -33,7 +32,6 @@ interface AdminMemberDetailsViewProps {
   applications: MemberApplication[];
   tickets: EventTicket[];
   donations: DonationRecord[];
-  concerns: CivicConcern[];
   selectedMemberKey: string | null;
   onSelectMemberKey: (key: string | null) => void;
   onUpdateApplicationStatus: (app: MemberApplication, status: ApplicationStatus) => void;
@@ -55,6 +53,9 @@ interface UnifiedProfile {
   city: string;
   state: string;
   area?: string;
+  workingLocation?: string;
+  livingLocation?: string;
+  nativeLocation?: string;
   pinCode?: string;
   gender?: string;
   dob?: string;
@@ -96,7 +97,6 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
   applications,
   tickets,
   donations,
-  concerns,
   selectedMemberKey,
   onSelectMemberKey,
   onUpdateApplicationStatus,
@@ -141,6 +141,9 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
       city: u.city || app?.city || 'India',
       state: u.state || app?.state || '',
       area: u.area || app?.area,
+      workingLocation: app?.workingLocation,
+      livingLocation: app?.livingLocation,
+      nativeLocation: app?.nativeLocation,
       pinCode: app?.pinCode,
       gender: app?.gender,
       dob: app?.dob,
@@ -186,6 +189,9 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
         city: app.city,
         state: app.state,
         area: app.area,
+        workingLocation: app.workingLocation,
+        livingLocation: app.livingLocation,
+        nativeLocation: app.nativeLocation,
         pinCode: app.pinCode,
         gender: app.gender,
         dob: app.dob,
@@ -248,11 +254,6 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
       (d) =>
         (d.memberId && d.memberId === selectedProfile.memberId) ||
         d.donorEmail.toLowerCase() === selectedProfile.email.toLowerCase()
-    );
-    const memberConcerns = concerns.filter(
-      (c) =>
-        (c.memberId && c.memberId === selectedProfile.memberId) ||
-        c.name.toLowerCase() === selectedProfile.name.toLowerCase()
     );
 
     return (
@@ -428,10 +429,28 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
               </div>
               <div className="p-3 rounded-xl bg-[#F7F9FC]">
                 <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                  Area &amp; PIN
+                  Current Working Location
                 </span>
                 <span className="font-bold text-[#0A224E]">
-                  {[selectedProfile.area, selectedProfile.pinCode].filter(Boolean).join(' • ') || '—'}
+                  {selectedProfile.workingLocation || selectedProfile.area || '—'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#F7F9FC]">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  Living Location
+                </span>
+                <span className="font-bold text-[#0A224E]">
+                  {selectedProfile.livingLocation || '—'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#F7F9FC]">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  Native Location &amp; PIN #
+                </span>
+                <span className="font-bold text-[#0A224E]">
+                  {[selectedProfile.nativeLocation, selectedProfile.pinCode]
+                    .filter(Boolean)
+                    .join(' • ') || '—'}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-[#F7F9FC]">
@@ -701,33 +720,6 @@ export const AdminMemberDetailsView: React.FC<AdminMemberDetailsViewProps> = ({
                         <span className="font-black text-[#0A224E]">
                           ₹{d.amount.toLocaleString('en-IN')}
                         </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Civic Concerns */}
-              <div>
-                <p className="font-extrabold text-[#0A224E] flex items-center gap-1.5 mb-2">
-                  <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Civic Connect Submissions ({memberConcerns.length})</span>
-                </p>
-                {memberConcerns.length === 0 ? (
-                  <p className="text-slate-500 bg-[#F7F9FC] p-3 rounded-xl">
-                    No civic reports submitted.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {memberConcerns.map((c) => (
-                      <div
-                        key={c.id}
-                        className="p-3 rounded-xl bg-[#F7F9FC] border border-slate-200"
-                      >
-                        <div className="font-bold text-[#0A224E]">
-                          {c.concernType} &bull; {c.cityArea}
-                        </div>
-                        <div className="text-[11px] text-slate-600 mt-0.5">{c.description}</div>
                       </div>
                     ))}
                   </div>

@@ -224,8 +224,6 @@ export const WhatWeDoPage: React.FC<{ onNavigate: (route: RouteKey) => void }> =
       'Long hours, screen time and pressure take a toll. SEA organises health camps, fitness challenges, stress and burnout awareness sessions, and practical money-management workshops so that members can look after their bodies, minds and finances.',
     'social-impact':
       'Our skills can change lives beyond our offices. SEA members guide students in government, government-affiliated and rural colleges on IT careers, run awareness campaigns on issues like drug abuse and cyber safety, teach digital literacy, and take part in blood donation, plantation and clean-up drives.',
-    'civic-connect':
-      'When many members face the same everyday problem — a difficult commute, an unsafe stretch of road, a missing civic amenity near their workplace — SEA gathers the facts and shares practical suggestions with the relevant local department or local body. We do this through respectful dialogue and partnership, never confrontation.',
   };
 
   return (
@@ -233,14 +231,14 @@ export const WhatWeDoPage: React.FC<{ onNavigate: (route: RouteKey) => void }> =
       <EditorialPageBanner
         eyebrow="What We Do"
         title="What we do"
-        subtitle="Seven focus areas, one purpose: a community that grows together and gives back."
+        subtitle="Six focus areas, one purpose: a community that grows together and gives back."
       />
 
       <section className="py-12 border-b border-slate-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <p className="text-base text-slate-600 leading-relaxed">
             Everything SEA does is run by members, for members and for society. Our work falls into
-            seven focus areas. You can take part in one or all of them &mdash; as a participant, a
+            six focus areas. You can take part in one or all of them &mdash; as a participant, a
             mentor, a speaker or a volunteer.
           </p>
 

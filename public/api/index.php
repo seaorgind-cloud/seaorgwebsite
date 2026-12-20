@@ -104,6 +104,81 @@ if ($resource === 'health') {
   ]);
 }
 
+if ($resource === 'otp' && $itemId === 'send' && $method === 'POST') {
+  $otpBody = getJsonBody();
+  $channel = ($otpBody['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp';
+  $target = trim((string)($otpBody['target'] ?? ''));
+  $code = preg_replace('/[^0-9A-Za-z]/', '', trim((string)($otpBody['code'] ?? '')));
+  $countryCode = trim((string)($otpBody['countryCode'] ?? '+91'));
+
+  if ($target === '' || $code === '') {
+    respond(400, ['ok' => false, 'delivered' => false, 'error' => 'Target and code required']);
+  }
+
+  if ($channel === 'email') {
+    if (!filter_var($target, FILTER_VALIDATE_EMAIL)) {
+      respond(400, ['ok' => false, 'delivered' => false, 'error' => 'Invalid email']);
+    }
+    $fromEmail = $cfg['from_email'] ?? 'seaorgind@gmail.com';
+    $fromName = $cfg['from_name'] ?? 'Software Employees Association (SEA)';
+    $subject = "SEA Registration Verification Code: {$code}";
+    $html = "<html><body style='font-family:Arial,sans-serif;color:#0A224E;padding:20px;'>"
+      . "<h2 style='color:#0063C6;'>SEA Portal Verification</h2>"
+      . "<p>Your one-time verification code is:</p>"
+      . "<p style='font-size:26px;font-weight:bold;letter-spacing:4px;color:#0A224E;'>{$code}</p>"
+      . "<p style='font-size:12px;color:#475569;'>Please use your active email. If you did not request this code, ignore this message.</p>"
+      . "</body></html>";
+    $headers = "MIME-Version: 1.0\r\n"
+      . "Content-Type: text/html; charset=UTF-8\r\n"
+      . "From: {$fromName} <{$fromEmail}>\r\n";
+    $sent = @mail($target, $subject, $html, $headers);
+    respond(200, [
+      'ok' => true,
+      'channel' => 'email',
+      'delivered' => (bool)$sent,
+      'message' => $sent ? 'OTP dispatched to your active email.' : 'Email gateway unavailable; preview OTP active.',
+    ]);
+  }
+
+  $waUrl = trim((string)($cfg['whatsapp_api_url'] ?? ''));
+  $waToken = trim((string)($cfg['whatsapp_api_token'] ?? ''));
+  if ($waUrl !== '' && $waToken !== '' && function_exists('curl_init')) {
+    $ch = curl_init($waUrl);
+    curl_setopt_array($ch, [
+      CURLOPT_POST => true,
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_HTTPHEADER => [
+        'Content-Type: application/json',
+        "Authorization: Bearer {$waToken}",
+      ],
+      CURLOPT_POSTFIELDS => json_encode([
+        'messaging_product' => 'whatsapp',
+        'to' => preg_replace('/\D+/', '', $countryCode . $target),
+        'type' => 'text',
+        'text' => ['body' => "Your SEA registration verification OTP is {$code}. (WhatsApp only — no SMS is sent.)"],
+      ]),
+      CURLOPT_TIMEOUT => 8,
+    ]);
+    curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $waSent = $httpCode >= 200 && $httpCode < 300;
+    respond(200, [
+      'ok' => true,
+      'channel' => 'whatsapp',
+      'delivered' => $waSent,
+      'message' => $waSent ? 'OTP sent on WhatsApp.' : 'WhatsApp gateway returned error; preview OTP active.',
+    ]);
+  }
+
+  respond(200, [
+    'ok' => true,
+    'channel' => 'whatsapp',
+    'delivered' => false,
+    'message' => 'WhatsApp API not configured in api/config.php yet.',
+  ]);
+}
+
 if (!$pdo) {
   respond(200, [
     'ok' => true,

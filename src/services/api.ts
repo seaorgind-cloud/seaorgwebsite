@@ -55,3 +55,33 @@ export async function apiSyncDelete(resource: string, id: string): Promise<void>
     // Graceful no-op when running offline/localhost without PHP server
   }
 }
+
+export async function apiSendOtp(payload: {
+  channel: 'whatsapp' | 'email';
+  target: string;
+  code: string;
+  countryCode?: string;
+}): Promise<{ ok: boolean; delivered: boolean; channel: string; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/otp/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return { ok: false, delivered: false, channel: payload.channel };
+    }
+    return (await res.json()) as {
+      ok: boolean;
+      delivered: boolean;
+      channel: string;
+      message?: string;
+    };
+  } catch {
+    return { ok: false, delivered: false, channel: payload.channel };
+  }
+}

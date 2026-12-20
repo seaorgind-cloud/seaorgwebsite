@@ -565,25 +565,6 @@ export const JobsPage: React.FC<JobsPageProps> = ({
               </ul>
               <div className="pt-2 flex flex-wrap gap-2">
                 <button
-                  onClick={() => {
-                    if (!isMember) {
-                      onShowToast('Membership Required', 'Sign in or Join SEA to book a career clinic slot.', 'info');
-                      if (onOpenLogin) onOpenLogin();
-                      else onNavigate('join');
-                      return;
-                    }
-                    saveFormSubmission('career_clinic_slot', { user: currentUser?.email || '' });
-                    onShowToast(
-                      'Career Clinic Requested',
-                      'We will confirm your 20-minute volunteer mock interview/resume review slot.',
-                      'success'
-                    );
-                  }}
-                  className="px-4 py-2 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
-                >
-                  Book a career clinic slot
-                </button>
-                <button
                   onClick={() => onNavigate('news')}
                   className="px-4 py-2 rounded-full bg-white border border-slate-300 text-xs font-bold text-[#0A224E] cursor-pointer"
                 >
@@ -1005,28 +986,11 @@ export const MentorshipPage: React.FC<FocusSharedProps> = ({
 }) => {
   const isMember = Boolean(currentUser && currentUser.role === 'member');
   const [domainFilter, setDomainFilter] = useState('All');
-  const [applyModal, setApplyModal] = useState(false);
-  const [mentorBio, setMentorBio] = useState('');
 
   const domains = ['All', ...Array.from(new Set(MENTOR_PROFILES.map((m) => m.domain)))];
   const visibleMentors = MENTOR_PROFILES.filter(
     (m) => domainFilter === 'All' || m.domain === domainFilter
   );
-
-  const handleApplyMentor = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveFormSubmission('mentor_application', {
-      name: currentUser?.name || 'Member',
-      bio: mentorBio,
-    });
-    setApplyModal(false);
-    setMentorBio('');
-    onShowToast(
-      'Mentor Application Received',
-      'Thank you for volunteering to pass on your experience!',
-      'success'
-    );
-  };
 
   return (
     <div className="bg-white">
@@ -1103,7 +1067,7 @@ export const MentorshipPage: React.FC<FocusSharedProps> = ({
                   </h3>
                   <p className="text-xs text-slate-600">
                     Join SEA to create your mentee profile, pick a goal, and get matched by domain
-                    and language &mdash; or apply to become a volunteer mentor.
+                    and language.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1112,12 +1076,6 @@ export const MentorshipPage: React.FC<FocusSharedProps> = ({
                     className="px-5 py-2.5 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
                   >
                     Find a mentor
-                  </button>
-                  <button
-                    onClick={() => setApplyModal(true)}
-                    className="px-5 py-2.5 rounded-full bg-white border border-slate-300 text-[#0A224E] text-xs font-bold cursor-pointer"
-                  >
-                    Become a mentor
                   </button>
                 </div>
               </div>
@@ -1193,74 +1151,8 @@ export const MentorshipPage: React.FC<FocusSharedProps> = ({
               </ul>
             </div>
           </div>
-
-          {/* Pass it on CTA */}
-          <div className="p-8 rounded-2xl bg-[#0A224E] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="text-xl font-extrabold">Pass it on &mdash; Become a mentor</h3>
-              <p className="text-xs text-slate-300 max-w-xl">
-                Members with substantial industry experience (typically 8+ years) give about one
-                hour per mentee per month for three months and receive a certificate of
-                appreciation.
-              </p>
-            </div>
-            <button
-              onClick={() => setApplyModal(true)}
-              className="shrink-0 px-6 py-3 rounded-full bg-[#FF6600] hover:bg-[#e65c00] text-white text-xs font-bold cursor-pointer"
-            >
-              Apply to be a mentor
-            </button>
-          </div>
         </div>
       </section>
-
-      {applyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A224E]/60 backdrop-blur-xs">
-          {!isMember ? (
-            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 relative">
-              <button
-                type="button"
-                onClick={() => setApplyModal(false)}
-                className="absolute top-4 right-4 cursor-pointer"
-              >
-                <X className="w-5 h-5 text-slate-400" />
-              </button>
-              <MemberAuthGate
-                actionLabel="apply to become a SEA mentor"
-                onOpenLogin={() => onOpenLogin && onOpenLogin()}
-                onJoin={onNavigate}
-                onAfterTrigger={() => setApplyModal(false)}
-              />
-            </div>
-          ) : (
-            <form
-              onSubmit={handleApplyMentor}
-              className="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl border border-slate-200"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-extrabold text-[#0A224E]">Apply to Be a Mentor</h3>
-                <button type="button" onClick={() => setApplyModal(false)} className="cursor-pointer">
-                  <X className="w-5 h-5 text-slate-400" />
-                </button>
-              </div>
-              <textarea
-                rows={4}
-                required
-                placeholder="Share your domain, years of experience (8+ recommended), languages, and preferred mentoring focus..."
-                value={mentorBio}
-                onChange={(e) => setMentorBio(e.target.value)}
-                className="w-full p-3 rounded-xl border border-slate-300 text-xs"
-              />
-              <button
-                type="submit"
-                className="w-full py-3 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer"
-              >
-                Submit Mentor Application
-              </button>
-            </form>
-          )}
-        </div>
-      )}
     </div>
   );
 };

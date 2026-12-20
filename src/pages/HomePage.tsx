@@ -14,7 +14,6 @@ import {
   Compass,
   HeartPulse,
   HandHeart,
-  Landmark,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -36,7 +35,6 @@ const FOCUS_ICONS = {
   mentorship: Compass,
   wellbeing: HeartPulse,
   'social-impact': HandHeart,
-  'civic-connect': Landmark,
 };
 
 const FOCUS_CARD_STYLES: Record<
@@ -78,12 +76,6 @@ const FOCUS_CARD_STYLES: Record<
     iconBg: 'bg-rose-600 text-white',
     badge: 'text-rose-700',
     borderHover: 'hover:border-rose-600 hover:bg-rose-50',
-  },
-  'civic-connect': {
-    card: 'bg-sky-50/90 border-sky-200',
-    iconBg: 'bg-[#0A224E] text-white',
-    badge: 'text-[#0A224E]',
-    borderHover: 'hover:border-[#0A224E] hover:bg-sky-50',
   },
 };
 

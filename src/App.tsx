@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import type {
-  CivicConcern,
   EventItem,
   JobListing,
   NewsItem,
@@ -9,7 +8,6 @@ import type {
 } from './types';
 import {
   getCurrentUser,
-  getStoredConcerns,
   getStoredEvents,
   getStoredJobs,
   getStoredNews,
@@ -32,7 +30,6 @@ import {
   MentorshipPage,
 } from './pages/CareerAndGrowthPages';
 import {
-  CivicConnectPage,
   SocialImpactPage,
   WellbeingPage,
 } from './pages/CommunityCareAndCivicPages';
@@ -62,7 +59,6 @@ const PATH_TO_ROUTE: Record<string, RouteKey> = {
   '/mentorship': 'mentorship',
   '/wellbeing': 'wellbeing',
   '/social-impact': 'social-impact',
-  '/civic-connect': 'civic-connect',
   '/events': 'events',
   '/news': 'news',
   '/join': 'join',
@@ -90,7 +86,6 @@ const ROUTE_TO_PATH: Record<RouteKey, string> = {
   mentorship: '/mentorship',
   wellbeing: '/wellbeing',
   'social-impact': '/social-impact',
-  'civic-connect': '/civic-connect',
   events: '/events',
   news: '/news',
   join: '/join',
@@ -113,7 +108,6 @@ export const App: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>(getStoredEvents());
   const [jobs, setJobs] = useState<JobListing[]>(getStoredJobs());
   const [news, setNews] = useState<NewsItem[]>(getStoredNews());
-  const [concerns, setConcerns] = useState<CivicConcern[]>(getStoredConcerns());
   const [users, setUsers] = useState<User[]>(getStoredUsers());
 
   const getInitialRoute = (): RouteKey => {
@@ -136,7 +130,6 @@ export const App: React.FC = () => {
         setEvents([...getStoredEvents()]);
         setJobs([...getStoredJobs()]);
         setNews([...getStoredNews()]);
-        setConcerns([...getStoredConcerns()]);
         setUsers([...getStoredUsers()]);
         setUser(getCurrentUser());
       }
@@ -164,7 +157,6 @@ export const App: React.FC = () => {
     setEvents([...getStoredEvents()]);
     setJobs([...getStoredJobs()]);
     setNews([...getStoredNews()]);
-    setConcerns([...getStoredConcerns()]);
     setUsers([...getStoredUsers()]);
     setUser(getCurrentUser());
   };
@@ -290,17 +282,6 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentRoute === 'civic-connect' && (
-          <CivicConnectPage
-            concerns={concerns}
-            currentUser={currentUser}
-            onNavigate={navigateTo}
-            onOpenLogin={() => setAuthModalOpen(true)}
-            onRefreshData={refreshAllData}
-            onShowToast={showToast}
-          />
-        )}
-
         {currentRoute === 'events' && (
           <EventsPage
             events={events}
@@ -318,6 +299,7 @@ export const App: React.FC = () => {
           <DonatePage
             currentUser={currentUser}
             onNavigate={navigateTo}
+            onOpenLogin={() => setAuthModalOpen(true)}
             onRefreshData={refreshAllData}
             onShowToast={showToast}
           />
@@ -338,7 +320,6 @@ export const App: React.FC = () => {
             currentUser={currentUser}
             events={events}
             jobs={jobs}
-            concerns={concerns}
             initialTab={currentRoute === 'my-events' ? 'events' : 'dashboard'}
             onNavigate={navigateTo}
             onOpenLogin={() => setAuthModalOpen(true)}
