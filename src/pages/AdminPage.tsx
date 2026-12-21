@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import type {
   EventItem,
+  EventPricingCategory,
   CampaignItem,
   NewsItem,
   User,
@@ -40,6 +41,7 @@ import {
 } from '../utils/donationReceiptService';
 import {
   formatRegistrationDeadline,
+  getEventPriceSummary,
   isEventRegistrationClosed,
   splitIsoDateTime,
 } from '../utils/eventUtils';
@@ -328,6 +330,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [eventYoutubeUrl, setEventYoutubeUrl] = useState('');
   const [eventImageUrl, setEventImageUrl] = useState('');
   const [eventDescription, setEventDescription] = useState('');
+  const [eventType, setEventType] = useState<'free' | 'paid'>('free');
+  const [eventEarlyBirdPrice, setEventEarlyBirdPrice] = useState('');
+  const [eventRegularPrice, setEventRegularPrice] = useState('');
+  const [eventEarlyBirdActive, setEventEarlyBirdActive] = useState(true);
+  const [eventEarlyBirdDate, setEventEarlyBirdDate] = useState('');
+  const [eventEarlyBirdTime, setEventEarlyBirdTime] = useState('23:59');
+  const [eventPricingGroupLabel, setEventPricingGroupLabel] = useState('');
+  const [eventPricingCategories, setEventPricingCategories] = useState<EventPricingCategory[]>([]);
   const [eventMembersOnly, setEventMembersOnly] = useState(false);
   const [autoPostToFacebook, setAutoPostToFacebook] = useState(false);
   const [isSubmittingEvent, setIsSubmittingEvent] = useState(false);
@@ -545,24 +555,30 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       'Event',
       'Registration Type',
       'Role',
+      'Category',
+      'Price Tier',
       'Member ID',
       'Name',
       'Email',
       'Phone',
       'Registered Date',
       'Amount',
+      'Payment ID',
     ];
     const rows = evtTickets.map((t) => [
       t.ticketId,
       t.eventTitle,
       t.registrationType === 'participant' ? 'Participant (Event Only)' : 'Member',
       t.participantRole || (t.registrationType === 'participant' ? 'Participant' : 'Member'),
+      t.selectedCategory || '-',
+      t.priceTier === 'early_bird' ? 'Early Bird' : t.priceTier === 'regular' ? 'Regular' : 'Free',
       t.userMemberId,
       t.userName,
       t.userEmail,
       t.participantPhone || '',
       t.datePurchased,
       t.amountPaid === 0 ? 'FREE' : `INR ${t.amountPaid}`,
+      t.paymentId || '-',
     ]);
     const csv = [headers, ...rows]
       .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
@@ -620,6 +636,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEventYoutubeUrl('');
     setEventImageUrl('');
     setEventDescription('');
+    setEventType('free');
+    setEventEarlyBirdPrice('');
+    setEventRegularPrice('');
+    setEventEarlyBirdActive(true);
+    setEventEarlyBirdDate('');
+    setEventEarlyBirdTime('23:59');
+    setEventPricingGroupLabel('');
+    setEventPricingCategories([]);
     setEventMembersOnly(false);
     setAutoPostToFacebook(false);
   };
@@ -640,14 +664,88 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEventYoutubeUrl(evt.youtubeUrl || '');
     setEventImageUrl(evt.imageUrl);
     setEventDescription(evt.description);
+    setEventType(evt.type === 'paid' ? 'paid' : 'free');
+    setEventEarlyBirdPrice(evt.earlyBirdPrice !== undefined ? String(evt.earlyBirdPrice) : '');
+    setEventRegularPrice(
+      evt.regularPrice !== undefined
+        ? String(evt.regularPrice)
+        : evt.type === 'paid' && evt.price > 0
+          ? String(evt.price)
+          : ''
+    );
+    setEventEarlyBirdActive(evt.earlyBirdActive !== false);
+    const parsedEb = splitIsoDateTime(evt.earlyBirdDeadline);
+    setEventEarlyBirdDate(parsedEb.date);
+    setEventEarlyBirdTime(parsedEb.time);
+    setEventPricingGroupLabel(evt.pricingGroupLabel || '');
+    setEventPricingCategories(
+      evt.pricingCategories ? evt.pricingCategories.map((c) => ({ ...c })) : []
+    );
     setEventMembersOnly(Boolean(evt.membersOnly));
     setAutoPostToFacebook(Boolean(evt.postedToFacebook));
     eventFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const addEventPricingCategory = (name = '', earlyBirdPrice = 0, regularPrice = 0) => {
+    setEventPricingCategories((prev) => [
+      ...prev,
+      {
+        id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        earlyBirdPrice,
+        regularPrice,
+      },
+    ]);
+  };
+
+  const applyCategoryPreset = (preset: 'runs' | 'badminton') => {
+    if (preset === 'runs') {
+      setEventPricingGroupLabel('Runs');
+      setEventPricingCategories([
+        { id: `cat-${Date.now()}-5k`, name: '5K Run', earlyBirdPrice: 0, regularPrice: 0 },
+        { id: `cat-${Date.now()}-10k`, name: '10K Run', earlyBirdPrice: 0, regularPrice: 0 },
+      ]);
+    } else {
+      setEventPricingGroupLabel('Badminton');
+      setEventPricingCategories([
+        { id: `cat-${Date.now()}-m`, name: 'Mens', earlyBirdPrice: 0, regularPrice: 0 },
+        { id: `cat-${Date.now()}-w`, name: "Women's", earlyBirdPrice: 0, regularPrice: 0 },
+        { id: `cat-${Date.now()}-x`, name: 'Mixed', earlyBirdPrice: 0, regularPrice: 0 },
+      ]);
+    }
+  };
+
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eventTitle.trim()) return;
+
+    const cleanCategories =
+      eventType === 'paid'
+        ? eventPricingCategories
+            .filter((c) => c.name.trim().length > 0)
+            .map((c) => ({
+              ...c,
+              name: c.name.trim(),
+              earlyBirdPrice: Math.max(0, Number(c.earlyBirdPrice) || 0),
+              regularPrice: Math.max(0, Number(c.regularPrice) || 0),
+            }))
+        : [];
+
+    const parsedEb = Math.max(0, Number(eventEarlyBirdPrice) || 0);
+    const parsedReg = Math.max(0, Number(eventRegularPrice) || 0);
+
+    if (eventType === 'paid') {
+      const hasValidBase = parsedEb > 0 || parsedReg > 0;
+      const hasValidCat = cleanCategories.some((c) => c.earlyBirdPrice > 0 || c.regularPrice > 0);
+      if (!hasValidBase && !hasValidCat) {
+        onShowToast(
+          'Price Required',
+          'Please enter Early Bird / Regular price (or category prices) for a Paid Event.',
+          'error'
+        );
+        return;
+      }
+    }
 
     setIsSubmittingEvent(true);
     const isEditing = Boolean(editingEventId);
@@ -657,6 +755,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const registrationDeadline = eventRegDeadlineDate
       ? `${eventRegDeadlineDate}T${eventRegDeadlineTime || '23:59'}`
       : undefined;
+    const earlyBirdDeadline =
+      eventType === 'paid' && eventEarlyBirdDate
+        ? `${eventEarlyBirdDate}T${eventEarlyBirdTime || '23:59'}`
+        : undefined;
+    const baseDisplayPrice =
+      eventType === 'paid'
+        ? parsedReg || parsedEb || cleanCategories[0]?.regularPrice || cleanCategories[0]?.earlyBirdPrice || 0
+        : 0;
 
     const newEvent: EventItem = {
       id: eventId,
@@ -671,8 +777,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       isOnline:
         eventLocation.toLowerCase().includes('online') ||
         eventLocation.toLowerCase().includes('virtual'),
-      type: 'free',
-      price: 0,
+      type: eventType,
+      price: baseDisplayPrice,
+      earlyBirdPrice: eventType === 'paid' ? parsedEb || undefined : undefined,
+      regularPrice: eventType === 'paid' ? parsedReg || undefined : undefined,
+      earlyBirdActive: eventType === 'paid' ? eventEarlyBirdActive : undefined,
+      earlyBirdDeadline,
+      pricingGroupLabel: eventType === 'paid' ? eventPricingGroupLabel.trim() || undefined : undefined,
+      pricingCategories: eventType === 'paid' && cleanCategories.length > 0 ? cleanCategories : undefined,
       imageUrl: eventImageUrl.trim() || PRESET_EVENT_IMAGES[0].url,
       organizer: 'SEA Community Team',
       maxAttendees: 500,
@@ -1733,6 +1845,251 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       </div>
                     </div>
 
+                    {/* Free / Paid Event + Early Bird & Category Pricing Configuration */}
+                    <div className="md:col-span-2 p-5 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <label className="text-xs font-extrabold uppercase tracking-wider text-[#0A224E] flex items-center gap-1.5">
+                            <CreditCard className="w-4 h-4 text-[#0063C6]" />
+                            <span>Event Pricing Mode *</span>
+                          </label>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Configure as a Free Event or Paid Event with Early Bird, Regular &amp; Category pricing.
+                          </p>
+                        </div>
+                        <div className="inline-flex rounded-full bg-white p-1 border border-slate-300">
+                          <button
+                            type="button"
+                            onClick={() => setEventType('free')}
+                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                              eventType === 'free'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'text-[#0A224E] hover:bg-slate-100'
+                            }`}
+                          >
+                            Free Event
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEventType('paid')}
+                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                              eventType === 'paid'
+                                ? 'bg-[#0063C6] text-white shadow-xs'
+                                : 'text-[#0A224E] hover:bg-slate-100'
+                            }`}
+                          >
+                            Paid Event (Payment Gateway)
+                          </button>
+                        </div>
+                      </div>
+
+                      {eventType === 'paid' && (
+                        <div className="space-y-4 pt-3 border-t border-slate-200">
+                          {/* Default / Base Early Bird & Regular Pricing */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-[#0A224E] mb-1">
+                                Early Bird Price (₹)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="e.g. 399"
+                                value={eventEarlyBirdPrice}
+                                onChange={(e) => setEventEarlyBirdPrice(e.target.value)}
+                                className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-[#0A224E]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-[#0A224E] mb-1">
+                                Regular Price (₹)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="e.g. 599"
+                                value={eventRegularPrice}
+                                onChange={(e) => setEventRegularPrice(e.target.value)}
+                                className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-[#0A224E]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-[#0A224E] mb-1">
+                                Early Bird Ends Date (Optional)
+                              </label>
+                              <input
+                                type="date"
+                                value={eventEarlyBirdDate}
+                                onChange={(e) => setEventEarlyBirdDate(e.target.value)}
+                                className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs text-[#0A224E]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-[#0A224E] mb-1">
+                                Early Bird Ends Time
+                              </label>
+                              <input
+                                type="time"
+                                value={eventEarlyBirdTime}
+                                disabled={!eventEarlyBirdDate}
+                                onChange={(e) => setEventEarlyBirdTime(e.target.value)}
+                                className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs text-[#0A224E] disabled:opacity-50"
+                              />
+                            </div>
+                          </div>
+
+                          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0A224E] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={eventEarlyBirdActive}
+                              onChange={(e) => setEventEarlyBirdActive(e.target.checked)}
+                            />
+                            <span>
+                              Early Bird Offer Active (uncheck to charge Regular Price immediately)
+                            </span>
+                          </label>
+
+                          {/* Configurable Event Categories (e.g. Runs: 5K/10K or Badminton: Mens/Women's/Mixed) */}
+                          <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-extrabold text-[#0A224E]">
+                                  Event Registration Categories (Optional)
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  Configure categories (e.g. Runs: 5K Run, 10K Run or Badminton: Mens, Women&rsquo;s, Mixed) with their own Early Bird &amp; Regular prices.
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => applyCategoryPreset('runs')}
+                                  className="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-[#0063C6] hover:bg-blue-100 cursor-pointer"
+                                >
+                                  Preset: Runs (5K / 10K)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyCategoryPreset('badminton')}
+                                  className="px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-bold text-[#FF6600] hover:bg-orange-100 cursor-pointer"
+                                >
+                                  Preset: Badminton (Mens / Women&rsquo;s / Mixed)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => addEventPricingCategory()}
+                                  className="px-3 py-1 rounded-full bg-[#0A224E] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <Plus className="w-3 h-3" /> Add Category
+                                </button>
+                              </div>
+                            </div>
+
+                            {eventPricingCategories.length > 0 && (
+                              <div className="space-y-2.5">
+                                <div>
+                                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                    Category Group Heading (e.g. Runs, Badminton, Pass Type)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="e.g. Runs or Badminton"
+                                    value={eventPricingGroupLabel}
+                                    onChange={(e) => setEventPricingGroupLabel(e.target.value)}
+                                    className="w-full sm:w-72 px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-300 text-xs text-[#0A224E]"
+                                  />
+                                </div>
+
+                                <div className="space-y-2">
+                                  {eventPricingCategories.map((cat, idx) => (
+                                    <div
+                                      key={cat.id}
+                                      className="grid grid-cols-12 gap-2 items-end p-2.5 rounded-xl bg-[#F7F9FC] border border-slate-200"
+                                    >
+                                      <div className="col-span-12 sm:col-span-5">
+                                        <span className="text-[10px] text-slate-500 block mb-0.5">
+                                          Category Name *
+                                        </span>
+                                        <input
+                                          type="text"
+                                          placeholder="e.g. 5K Run, Mens, Mixed"
+                                          value={cat.name}
+                                          onChange={(e) =>
+                                            setEventPricingCategories((prev) =>
+                                              prev.map((row, rIdx) =>
+                                                rIdx === idx ? { ...row, name: e.target.value } : row
+                                              )
+                                            )
+                                          }
+                                          className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-[#0A224E]"
+                                        />
+                                      </div>
+                                      <div className="col-span-5 sm:col-span-3">
+                                        <span className="text-[10px] text-slate-500 block mb-0.5">
+                                          Early Bird (₹)
+                                        </span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={cat.earlyBirdPrice || ''}
+                                          placeholder="0"
+                                          onChange={(e) =>
+                                            setEventPricingCategories((prev) =>
+                                              prev.map((row, rIdx) =>
+                                                rIdx === idx
+                                                  ? { ...row, earlyBirdPrice: Number(e.target.value) || 0 }
+                                                  : row
+                                              )
+                                            )
+                                          }
+                                          className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-emerald-700"
+                                        />
+                                      </div>
+                                      <div className="col-span-5 sm:col-span-3">
+                                        <span className="text-[10px] text-slate-500 block mb-0.5">
+                                          Regular (₹)
+                                        </span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={cat.regularPrice || ''}
+                                          placeholder="0"
+                                          onChange={(e) =>
+                                            setEventPricingCategories((prev) =>
+                                              prev.map((row, rIdx) =>
+                                                rIdx === idx
+                                                  ? { ...row, regularPrice: Number(e.target.value) || 0 }
+                                                  : row
+                                              )
+                                            )
+                                          }
+                                          className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-[#0A224E]"
+                                        />
+                                      </div>
+                                      <div className="col-span-2 sm:col-span-1 flex justify-end">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEventPricingCategories((prev) =>
+                                              prev.filter((_, rIdx) => rIdx !== idx)
+                                            )
+                                          }
+                                          title="Remove Category"
+                                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <div className="md:col-span-2">
                       <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E] mb-1.5">
                         YouTube Video / Stream Link (Optional)
@@ -1848,7 +2205,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             />
                             <div className="min-w-0 flex-1">
                               <span className="text-[10px] font-bold text-[#FF6600] uppercase">
-                                {evt.category} &bull; {evt.date}
+                                {evt.category} &bull; {evt.date} &bull; {getEventPriceSummary(evt)}
+                                {evt.pricingCategories && evt.pricingCategories.length > 0
+                                  ? ` (${evt.pricingCategories.length} categories)`
+                                  : ''}
                                 {evt.membersOnly ? ' • Members Only' : ''}
                               </span>
                               <h4 className="text-xs font-extrabold text-[#0A224E] truncate mt-0.5">
@@ -1963,8 +2323,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                           </div>
                                           <div className="text-[11px] text-slate-500 truncate">
                                             {t.userEmail}
-                                            {t.participantPhone ? ` • ${t.participantPhone}` : ''} &bull;{' '}
-                                            {t.ticketId}
+                                            {t.participantPhone ? ` • ${t.participantPhone}` : ''}
+                                            {t.selectedCategory ? ` • ${t.selectedCategory}` : ''} &bull;{' '}
+                                            {t.amountPaid > 0
+                                              ? `₹${t.amountPaid}${t.priceTier === 'early_bird' ? ' (Early Bird)' : ' (Regular)'}`
+                                              : 'FREE'}{' '}
+                                            &bull; {t.ticketId}
                                           </div>
                                         </div>
                                         {!isParticipant && (

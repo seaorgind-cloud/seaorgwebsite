@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import type { EventItem, EventTicket, User } from '../types';
 import { getStoredTickets, saveTicket, saveEvent } from '../services/storage';
+import { launchRazorpayCheckout } from '../services/razorpayService';
 import { downloadTicket, printTicket, sendTicketToEmail } from '../utils/ticketService';
 import {
   formatRegistrationDeadline,
+  getEventCategoryPricing,
+  getEventPriceSummary,
   isEventRegistrationClosed,
 } from '../utils/eventUtils';
 import {
@@ -45,6 +48,8 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
 }) => {
   const [filter, setFilter] = useState<'all' | 'free' | 'paid'>('all');
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [generatedTicket, setGeneratedTicket] = useState<EventTicket | null>(null);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
@@ -92,6 +97,8 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
     }
 
     setSelectedEvent(event);
+    setSelectedCategoryId(event.pricingCategories?.[0]?.id || '');
+    setIsProcessingPayment(false);
     setGeneratedTicket(null);
     setEmailSent(false);
     setIsBookingModalOpen(true);
@@ -108,45 +115,84 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
       return;
     }
 
-    let finalPrice = selectedEvent.price;
-    if (selectedEvent.type === 'paid') {
-      if (currentUser.tier === 'premium' && selectedEvent.premiumDiscountPercent) {
-        finalPrice = Math.round(
-          selectedEvent.price * (1 - selectedEvent.premiumDiscountPercent / 100)
-        );
-      }
-    } else {
-      finalPrice = 0;
-    }
+    const pricing = getEventCategoryPricing(selectedEvent, selectedCategoryId);
+    const finalizeTicket = (amountPaid: number, paymentId?: string, paymentGateway?: string) => {
+      const ticket: EventTicket = {
+        ticketId: `TKT-${Date.now().toString().slice(-6)}`,
+        eventId: selectedEvent.id,
+        eventTitle: selectedEvent.title,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        userEmail: currentUser.email,
+        userMemberId: currentUser.memberId,
+        amountPaid,
+        datePurchased: new Date().toISOString(),
+        eventDate: selectedEvent.date,
+        eventTime: selectedEvent.time,
+        eventLocation: selectedEvent.location,
+        qrData: `SEA-EVENT-VERIFIED:${selectedEvent.id}:${currentUser.memberId}`,
+        selectedCategory: pricing.categoryName,
+        priceTier: pricing.activeTier,
+        paymentId,
+        paymentGateway,
+      };
 
-    const ticket: EventTicket = {
-      ticketId: `TKT-${Date.now().toString().slice(-6)}`,
-      eventId: selectedEvent.id,
-      eventTitle: selectedEvent.title,
-      userId: currentUser.id,
-      userName: currentUser.name,
-      userEmail: currentUser.email,
-      userMemberId: currentUser.memberId,
-      amountPaid: finalPrice,
-      datePurchased: new Date().toISOString(),
-      eventDate: selectedEvent.date,
-      eventTime: selectedEvent.time,
-      eventLocation: selectedEvent.location,
-      qrData: `SEA-EVENT-VERIFIED:${selectedEvent.id}:${currentUser.memberId}`,
+      saveTicket(ticket);
+
+      selectedEvent.rsvpCount += 1;
+      saveEvent(selectedEvent);
+      onRefreshEvents();
+
+      setGeneratedTicket(ticket);
+      setIsProcessingPayment(false);
+      onShowToast(
+        'Registration Confirmed!',
+        `You are officially booked for "${selectedEvent.title}"${pricing.categoryName ? ` (${pricing.categoryName})` : ''}.`,
+        'success'
+      );
     };
 
-    saveTicket(ticket);
+    if (selectedEvent.type === 'paid' && pricing.activePrice > 0) {
+      setIsProcessingPayment(true);
+      const { launchedLive } = launchRazorpayCheckout({
+        amountInr: pricing.activePrice,
+        donorName: currentUser.name,
+        donorEmail: currentUser.email,
+        donorPhone: currentUser.phone,
+        purpose: `${selectedEvent.title}${pricing.categoryName ? ` - ${pricing.categoryName}` : ''}`,
+        description: `SEA Event Registration — ${selectedEvent.title}`,
+        notes: {
+          eventId: selectedEvent.id,
+          category: pricing.categoryName || 'Standard',
+          tier: pricing.activeTier,
+        },
+        onSuccess: ({ paymentId, isLiveGateway }) => {
+          finalizeTicket(
+            pricing.activePrice,
+            paymentId,
+            isLiveGateway ? 'Online Payment' : 'Online Payment (Test Preview)'
+          );
+        },
+        onCancel: () => {
+          setIsProcessingPayment(false);
+          onShowToast('Payment Cancelled', 'Checkout was closed before completion.', 'info');
+        },
+        onError: (msg) => {
+          setIsProcessingPayment(false);
+          onShowToast('Payment Error', msg, 'error');
+        },
+      });
+      if (!launchedLive) {
+        finalizeTicket(
+          pricing.activePrice,
+          `pay_evt_preview_${Date.now().toString().slice(-6)}`,
+          'Online Payment (Test Preview)'
+        );
+      }
+      return;
+    }
 
-    selectedEvent.rsvpCount += 1;
-    saveEvent(selectedEvent);
-    onRefreshEvents();
-
-    setGeneratedTicket(ticket);
-    onShowToast(
-      'Registration Confirmed!',
-      `You are officially booked for "${selectedEvent.title}". Your digital entry pass is ready.`,
-      'success'
-    );
+    finalizeTicket(0);
   };
 
   return (
@@ -244,11 +290,11 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                     <div className="absolute top-3.5 right-3.5">
                       {event.type === 'free' ? (
                         <span className="text-[11px] font-black px-3 py-1 rounded-full bg-emerald-500 text-white shadow-sm">
-                          FREE RSVP
+                          FREE EVENT
                         </span>
                       ) : (
                         <span className="text-[11px] font-black px-3 py-1 rounded-full bg-amber-400 text-slate-950 shadow-sm">
-                          ₹{event.price}
+                          {getEventPriceSummary(event)}
                         </span>
                       )}
                     </div>
@@ -370,7 +416,11 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                       className="w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 shadow-sm flex items-center justify-center gap-2 transition-all"
                     >
                       <Ticket className="w-4 h-4" />
-                      <span>{event.type === 'free' ? 'RSVP for Free' : `Book Ticket (₹${event.price})`}</span>
+                      <span>
+                        {event.type === 'free'
+                          ? 'RSVP for Free'
+                          : `Register (${getEventPriceSummary(event)})`}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -521,51 +571,103 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                 </div>
               ) : (
                 /* REGISTRATION CHECKOUT */
-                <div className="space-y-4">
-                  <div>
-                    <h4 className="text-base font-bold text-slate-900">{selectedEvent.title}</h4>
-                    <p className="text-xs text-slate-500 mt-1">{selectedEvent.description}</p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">Member:</span>
-                      <span className="font-bold text-slate-800">{currentUser?.name} ({currentUser?.memberId})</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">Membership Tier:</span>
-                      <span className="font-bold uppercase text-blue-600">{currentUser?.tier}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600">Standard Price:</span>
-                      <span className="font-bold text-slate-800">{selectedEvent.type === 'free' ? 'FREE' : `₹${selectedEvent.price}`}</span>
-                    </div>
-                    {selectedEvent.type === 'paid' && currentUser?.tier === 'premium' && (
-                      <div className="flex justify-between text-emerald-700 font-semibold">
-                        <span>Premium Member Discount ({selectedEvent.premiumDiscountPercent}%):</span>
-                        <span>- ₹{Math.round(selectedEvent.price * ((selectedEvent.premiumDiscountPercent || 0) / 100))}</span>
+                (() => {
+                  const pricing = getEventCategoryPricing(selectedEvent, selectedCategoryId);
+                  const categories = selectedEvent.pricingCategories || [];
+                  return (
+                    <div className="space-y-4">
+                      <div>
+                        <h4 className="text-base font-bold text-slate-900">{selectedEvent.title}</h4>
+                        <p className="text-xs text-slate-500 mt-1">{selectedEvent.description}</p>
                       </div>
-                    )}
-                    <div className="flex justify-between text-sm font-extrabold text-slate-950 pt-2 border-t border-slate-200">
-                      <span>Total Payable:</span>
-                      <span className="text-blue-600">
-                        {selectedEvent.type === 'free'
-                          ? 'FREE'
-                          : currentUser?.tier === 'premium' && selectedEvent.premiumDiscountPercent === 100
-                          ? '₹0 (100% Premium Benefit)'
-                          : `₹${Math.round(selectedEvent.price * (currentUser?.tier === 'premium' ? 1 - (selectedEvent.premiumDiscountPercent || 0) / 100 : 1))}`}
-                      </span>
-                    </div>
-                  </div>
 
-                  <button
-                    onClick={handleConfirmRSVP}
-                    className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2"
-                  >
-                    <span>Confirm &amp; Issue Entry Pass</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                      {selectedEvent.type === 'paid' && categories.length > 0 && (
+                        <div className="space-y-2">
+                          <label className="block text-xs font-extrabold uppercase text-slate-700">
+                            Select {selectedEvent.pricingGroupLabel || 'Category'} *
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {categories.map((cat) => {
+                              const active = (selectedCategoryId || categories[0]?.id) === cat.id;
+                              return (
+                                <button
+                                  key={cat.id}
+                                  type="button"
+                                  onClick={() => setSelectedCategoryId(cat.id)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 cursor-pointer ${
+                                    active
+                                      ? 'bg-blue-600 border-blue-600 text-white'
+                                      : 'bg-white border-slate-200 text-slate-800 hover:border-blue-500'
+                                  }`}
+                                >
+                                  {cat.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Member:</span>
+                          <span className="font-bold text-slate-800">{currentUser?.name} ({currentUser?.memberId})</span>
+                        </div>
+                        {pricing.categoryName && (
+                          <div className="flex justify-between">
+                            <span className="text-slate-600">Category:</span>
+                            <span className="font-bold text-slate-800">{pricing.categoryName}</span>
+                          </div>
+                        )}
+                        {selectedEvent.type === 'paid' && (
+                          <>
+                            <div className="flex justify-between">
+                              <span className="text-slate-600">Early Bird Price:</span>
+                              <span
+                                className={`font-bold ${
+                                  pricing.earlyBirdIsOpen
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-400 line-through'
+                                }`}
+                              >
+                                {pricing.earlyBirdPrice > 0 ? `₹${pricing.earlyBirdPrice}` : '—'}
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-slate-600">Regular Price:</span>
+                              <span className="font-bold text-slate-800">
+                                {pricing.regularPrice > 0 ? `₹${pricing.regularPrice}` : '—'}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                        <div className="flex justify-between text-sm font-extrabold text-slate-950 pt-2 border-t border-slate-200">
+                          <span>Total Payable:</span>
+                          <span className="text-blue-600">
+                            {pricing.activePrice === 0
+                              ? 'FREE'
+                              : `₹${pricing.activePrice} (${pricing.activeTier === 'early_bird' ? 'Early Bird' : 'Regular'})`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={handleConfirmRSVP}
+                        disabled={isProcessingPayment}
+                        className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                      >
+                        <span>
+                          {isProcessingPayment
+                            ? 'Opening Payment Gateway...'
+                            : pricing.activePrice > 0
+                              ? `Pay ₹${pricing.activePrice} & Issue Entry Pass`
+                              : 'Confirm & Issue Entry Pass'}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })()
               )}
             </div>
           </div>

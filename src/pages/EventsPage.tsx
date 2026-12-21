@@ -2,12 +2,15 @@ import React, { useState, useEffect } from 'react';
 import type { EventItem, EventTicket, RouteKey, User } from '../types';
 import { INITIATIVES_IN_ACTION } from '../data/seaContent';
 import { saveEvent, saveFormSubmission, saveTicket } from '../services/storage';
+import { launchRazorpayCheckout } from '../services/razorpayService';
 import { TicketPassModal } from '../components/TicketPassModal';
 import { MemberAuthGate } from '../components/MemberAuthGate';
 import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
   formatRegistrationDeadline,
+  getEventCategoryPricing,
+  getEventPriceSummary,
   isEventRegistrationClosed,
 } from '../utils/eventUtils';
 import {
@@ -61,6 +64,8 @@ export const EventsPage: React.FC<EventsPageProps> = ({
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
 
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [regMode, setRegMode] = useState<'member' | 'participant'>('participant');
   const [memberRole, setMemberRole] = useState<'Member' | 'Volunteer' | 'Mentor'>('Member');
   const [regName, setRegName] = useState(isMember ? currentUser?.name || '' : '');
@@ -73,6 +78,8 @@ export const EventsPage: React.FC<EventsPageProps> = ({
 
   const openEventModal = (evt: EventItem) => {
     setSelectedEvent(evt);
+    setSelectedCategoryId(evt.pricingCategories?.[0]?.id || '');
+    setIsProcessingPayment(false);
     setRegisteredMsg(false);
     const nextMode: 'member' | 'participant' = evt.membersOnly || isMember ? 'member' : 'participant';
     setRegMode(nextMode);
@@ -168,51 +175,106 @@ export const EventsPage: React.FC<EventsPageProps> = ({
       return;
     }
 
-    const updatedEvent = { ...selectedEvent, rsvpCount: selectedEvent.rsvpCount + 1 };
-    saveEvent(updatedEvent);
+    const pricing = getEventCategoryPricing(selectedEvent, selectedCategoryId);
+    const finalizeRegistration = (
+      amountPaid: number,
+      paymentId?: string,
+      paymentGateway?: string
+    ) => {
+      const updatedEvent = { ...selectedEvent, rsvpCount: selectedEvent.rsvpCount + 1 };
+      saveEvent(updatedEvent);
 
-    const ticketId = `TKT-${Date.now().toString().slice(-6)}`;
-    const isMemberReg = regMode === 'member' && isMember && currentUser;
-    const memberIdVal = isMemberReg ? currentUser.memberId : 'EVENT-PARTICIPANT';
-    const roleVal = isMemberReg
-      ? memberRole
-      : participantOrg.trim()
-        ? `Participant (${participantOrg.trim()})`
-        : 'Participant';
+      const ticketId = `TKT-${Date.now().toString().slice(-6)}`;
+      const isMemberReg = regMode === 'member' && isMember && currentUser;
+      const memberIdVal = isMemberReg ? currentUser.memberId : 'EVENT-PARTICIPANT';
+      const roleVal = isMemberReg
+        ? memberRole
+        : participantOrg.trim()
+          ? `Participant (${participantOrg.trim()})`
+          : 'Participant';
 
-    const ticket: EventTicket = {
-      ticketId,
-      eventId: updatedEvent.id,
-      eventTitle: updatedEvent.title,
-      userId: isMemberReg ? currentUser.id : `participant-${Date.now()}`,
-      userName: regName.trim(),
-      userEmail: regEmail.trim(),
-      userMemberId: memberIdVal,
-      amountPaid: 0,
-      datePurchased: new Date().toISOString().split('T')[0],
-      eventDate: updatedEvent.date,
-      eventTime: updatedEvent.time,
-      eventLocation: updatedEvent.location,
-      qrData: `SEA-PASS:${ticketId}:${memberIdVal}:${updatedEvent.id}`,
-      registrationType: isMemberReg ? 'member' : 'participant',
-      participantRole: roleVal,
-      participantPhone: regMobile.trim(),
+      const ticket: EventTicket = {
+        ticketId,
+        eventId: updatedEvent.id,
+        eventTitle: updatedEvent.title,
+        userId: isMemberReg ? currentUser.id : `participant-${Date.now()}`,
+        userName: regName.trim(),
+        userEmail: regEmail.trim(),
+        userMemberId: memberIdVal,
+        amountPaid,
+        datePurchased: new Date().toISOString().split('T')[0],
+        eventDate: updatedEvent.date,
+        eventTime: updatedEvent.time,
+        eventLocation: updatedEvent.location,
+        qrData: `SEA-PASS:${ticketId}:${memberIdVal}:${updatedEvent.id}`,
+        registrationType: isMemberReg ? 'member' : 'participant',
+        participantRole: roleVal,
+        participantPhone: regMobile.trim(),
+        selectedCategory: pricing.categoryName,
+        priceTier: pricing.activeTier,
+        paymentId,
+        paymentGateway,
+      };
+      saveTicket(ticket);
+      setActiveTicket(ticket);
+      setRegisteredMsg(true);
+      setIsProcessingPayment(false);
+      if (!isMemberReg) {
+        setRegName('');
+        setRegEmail('');
+        setRegMobile('');
+        setParticipantOrg('');
+      }
+      onRefreshEvents();
+      onShowToast(
+        'Registration Confirmed',
+        `${isMemberReg ? 'Member' : 'Participant'} registration confirmed for "${selectedEvent.title}"${pricing.categoryName ? ` (${pricing.categoryName})` : ''}.`,
+        'success'
+      );
     };
-    saveTicket(ticket);
-    setActiveTicket(ticket);
-    setRegisteredMsg(true);
-    if (!isMemberReg) {
-      setRegName('');
-      setRegEmail('');
-      setRegMobile('');
-      setParticipantOrg('');
+
+    if (selectedEvent.type === 'paid' && pricing.activePrice > 0) {
+      setIsProcessingPayment(true);
+      const { launchedLive } = launchRazorpayCheckout({
+        amountInr: pricing.activePrice,
+        donorName: regName.trim(),
+        donorEmail: regEmail.trim(),
+        donorPhone: regMobile.trim(),
+        purpose: `${selectedEvent.title}${pricing.categoryName ? ` - ${pricing.categoryName}` : ''}`,
+        description: `SEA Event Registration — ${selectedEvent.title}${pricing.categoryName ? ` (${pricing.categoryName})` : ''}`,
+        notes: {
+          eventId: selectedEvent.id,
+          category: pricing.categoryName || 'Standard',
+          tier: pricing.activeTier,
+        },
+        onSuccess: ({ paymentId, isLiveGateway }) => {
+          finalizeRegistration(
+            pricing.activePrice,
+            paymentId,
+            isLiveGateway ? 'Online Payment' : 'Online Payment (Test Preview)'
+          );
+        },
+        onCancel: () => {
+          setIsProcessingPayment(false);
+          onShowToast('Payment Cancelled', 'Event payment was closed before completion.', 'info');
+        },
+        onError: (msg) => {
+          setIsProcessingPayment(false);
+          onShowToast('Payment Error', msg, 'error');
+        },
+      });
+
+      if (!launchedLive) {
+        finalizeRegistration(
+          pricing.activePrice,
+          `pay_evt_preview_${Date.now().toString().slice(-6)}`,
+          'Online Payment (Test Preview)'
+        );
+      }
+      return;
     }
-    onRefreshEvents();
-    onShowToast(
-      'Registration Confirmed',
-      `${isMemberReg ? 'Member' : 'Participant'} registration confirmed for "${selectedEvent.title}".`,
-      'success'
-    );
+
+    finalizeRegistration(0);
   };
 
   const handleDownloadIcs = (evt: EventItem) => {
@@ -260,9 +322,20 @@ export const EventsPage: React.FC<EventsPageProps> = ({
               </div>
               <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between space-y-4">
                 <div className="space-y-3">
-                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-[#FF6600] text-white">
-                    Featured Event &bull; {featuredEvent.category}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-[#FF6600] text-white">
+                      Featured Event &bull; {featuredEvent.category}
+                    </span>
+                    <span
+                      className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${
+                        featuredEvent.type === 'paid'
+                          ? 'bg-[#0063C6] text-white'
+                          : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {getEventPriceSummary(featuredEvent)}
+                    </span>
+                  </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0A224E]">
                     {featuredEvent.title}
                   </h2>
@@ -422,6 +495,15 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                       <img src={evt.imageUrl} alt={evt.title} className="w-full h-full object-cover" />
                       <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0A224E]/90 text-white text-[10px] font-bold">
                         {evt.category}
+                      </span>
+                      <span
+                        className={`absolute bottom-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold shadow-xs ${
+                          evt.type === 'paid'
+                            ? 'bg-[#0063C6] text-white'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {getEventPriceSummary(evt)}
                       </span>
                       {evt.membersOnly && (
                         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#FF6600] text-white text-[10px] font-bold">
@@ -685,6 +767,104 @@ export const EventsPage: React.FC<EventsPageProps> = ({
               </div>
             ) : (
               <div className="space-y-4 pt-3 border-t border-slate-200">
+                {/* Paid Event Category & Early Bird / Regular Pricing Breakdown */}
+                {selectedEvent.type === 'paid' && (() => {
+                  const pricing = getEventCategoryPricing(selectedEvent, selectedCategoryId);
+                  const categories = selectedEvent.pricingCategories || [];
+                  return (
+                    <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-blue-200 space-y-3">
+                      {categories.length > 0 && (
+                        <div className="space-y-2">
+                          <label className="block text-xs font-extrabold uppercase tracking-wider text-[#0A224E]">
+                            Select {selectedEvent.pricingGroupLabel || 'Category'} *
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {categories.map((cat) => {
+                              const active = (selectedCategoryId || categories[0]?.id) === cat.id;
+                              return (
+                                <button
+                                  key={cat.id}
+                                  type="button"
+                                  onClick={() => setSelectedCategoryId(cat.id)}
+                                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border-2 transition-all cursor-pointer ${
+                                    active
+                                      ? 'bg-[#0063C6] border-[#0063C6] text-white shadow-xs'
+                                      : 'bg-white border-slate-200 text-[#0A224E] hover:border-[#0063C6]'
+                                  }`}
+                                >
+                                  {cat.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div
+                          className={`p-3 rounded-xl border ${
+                            pricing.earlyBirdIsOpen
+                              ? 'bg-emerald-50 border-emerald-300'
+                              : 'bg-white border-slate-200 opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-extrabold uppercase text-emerald-700">
+                              Early Bird Price
+                            </span>
+                            <span
+                              className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
+                                pricing.earlyBirdIsOpen
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {pricing.earlyBirdIsOpen ? 'Active Rate' : 'Closed / N/A'}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-lg font-black mt-0.5 ${
+                              pricing.earlyBirdIsOpen
+                                ? 'text-emerald-800'
+                                : 'text-slate-400 line-through'
+                            }`}
+                          >
+                            {pricing.earlyBirdPrice > 0 ? `₹${pricing.earlyBirdPrice}` : '—'}
+                          </p>
+                        </div>
+
+                        <div
+                          className={`p-3 rounded-xl border ${
+                            !pricing.earlyBirdIsOpen
+                              ? 'bg-blue-50 border-[#0063C6]'
+                              : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-extrabold uppercase text-[#0A224E]">
+                              Regular Price
+                            </span>
+                            {!pricing.earlyBirdIsOpen && (
+                              <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase bg-[#0063C6] text-white">
+                                Active Rate
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-lg font-black text-[#0A224E] mt-0.5">
+                            {pricing.regularPrice > 0 ? `₹${pricing.regularPrice}` : '—'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {selectedEvent.earlyBirdDeadline && pricing.earlyBirdIsOpen && (
+                        <p className="text-[11px] font-semibold text-amber-700">
+                          Early Bird valid until {formatRegistrationDeadline(selectedEvent.earlyBirdDeadline)}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Registration Type Selector */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
@@ -829,14 +1009,24 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                     )}
 
                     <div className="flex flex-wrap gap-2.5 pt-1">
-                      <button
-                        type="submit"
-                        className="flex-1 py-3 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
-                      >
-                        {regMode === 'member'
-                          ? `Confirm ${memberRole} Registration`
-                          : 'Confirm Participant Registration'}
-                      </button>
+                      {(() => {
+                        const pricing = getEventCategoryPricing(selectedEvent, selectedCategoryId);
+                        const isPaidFlow = selectedEvent.type === 'paid' && pricing.activePrice > 0;
+                        const label = isPaidFlow
+                          ? `Pay ₹${pricing.activePrice} & Confirm${pricing.categoryName ? ` (${pricing.categoryName})` : ''}`
+                          : regMode === 'member'
+                            ? `Confirm ${memberRole} Registration`
+                            : 'Confirm Participant Registration';
+                        return (
+                          <button
+                            type="submit"
+                            disabled={isProcessingPayment}
+                            className="flex-1 py-3 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {isProcessingPayment ? 'Opening Payment Gateway...' : label}
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => {

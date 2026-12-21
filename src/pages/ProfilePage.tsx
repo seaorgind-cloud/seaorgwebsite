@@ -138,6 +138,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       return;
     }
 
+    if (evt.type === 'paid' || (evt.pricingCategories && evt.pricingCategories.length > 0)) {
+      onShowToast(
+        'Select Category & Complete Payment',
+        'Opening Events page to choose your category and pay via payment gateway.',
+        'info'
+      );
+      onNavigate('events');
+      return;
+    }
+
     const updatedEvent = { ...evt, rsvpCount: evt.rsvpCount + 1 };
     saveEvent(updatedEvent);
 

@@ -37,6 +37,8 @@ export interface RazorpayCheckoutParams {
   donorEmail: string;
   donorPhone?: string;
   purpose: string;
+  description?: string;
+  notes?: Record<string, string>;
   onSuccess: (result: {
     paymentId: string;
     orderId?: string;
@@ -46,7 +48,7 @@ export interface RazorpayCheckoutParams {
   onError?: (message: string) => void;
 }
 
-export const launchRazorpayDonation = (params: RazorpayCheckoutParams): { launchedLive: boolean } => {
+export const launchRazorpayCheckout = (params: RazorpayCheckoutParams): { launchedLive: boolean } => {
   const config = getRazorpayConfig();
   const keyId = config.keyId.trim();
 
@@ -57,7 +59,7 @@ export const launchRazorpayDonation = (params: RazorpayCheckoutParams): { launch
         amount: Math.round(params.amountInr * 100), // Razorpay expects paise
         currency: 'INR',
         name: config.organizationName || 'Software Employees Association (SEA)',
-        description: `SEA Donation — ${params.purpose}`,
+        description: params.description || `SEA Contribution — ${params.purpose}`,
         image: '/sea-logo.png',
         prefill: {
           name: params.donorName,
@@ -67,6 +69,7 @@ export const launchRazorpayDonation = (params: RazorpayCheckoutParams): { launch
         notes: {
           purpose: params.purpose,
           source: 'SEA Web Portal',
+          ...(params.notes || {}),
         },
         theme: {
           color: '#0063C6',
@@ -98,3 +101,5 @@ export const launchRazorpayDonation = (params: RazorpayCheckoutParams): { launch
 
   return { launchedLive: false };
 };
+
+export const launchRazorpayDonation = launchRazorpayCheckout;

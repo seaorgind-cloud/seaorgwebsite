@@ -104,6 +104,13 @@ export interface MemberApplication {
   directoryOptIn: boolean;
 }
 
+export interface EventPricingCategory {
+  id: string;
+  name: string;
+  earlyBirdPrice: number;
+  regularPrice: number;
+}
+
 export interface EventItem {
   id: string;
   title: string;
@@ -131,6 +138,12 @@ export interface EventItem {
   isOnline: boolean;
   type: 'free' | 'paid';
   price: number;
+  earlyBirdPrice?: number;
+  regularPrice?: number;
+  earlyBirdActive?: boolean;
+  earlyBirdDeadline?: string;
+  pricingGroupLabel?: string;
+  pricingCategories?: EventPricingCategory[];
   premiumDiscountPercent?: number;
   imageUrl: string;
   organizer: string;
@@ -238,6 +251,10 @@ export interface EventTicket {
   registrationType?: 'member' | 'participant';
   participantRole?: string;
   participantPhone?: string;
+  selectedCategory?: string;
+  priceTier?: 'free' | 'early_bird' | 'regular';
+  paymentId?: string;
+  paymentGateway?: string;
   emailSent?: boolean;
   lastEmailSentAt?: string;
 }

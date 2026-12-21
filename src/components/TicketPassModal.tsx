@@ -146,6 +146,20 @@ export const TicketPassModal: React.FC<TicketPassModalProps> = ({
               <h4 className="text-lg font-bold text-white mt-0.5 leading-snug">
                 {ticket.eventTitle}
               </h4>
+              {(ticket.selectedCategory || !isFree) && (
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {ticket.selectedCategory && (
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-sky-200 border border-white/10">
+                      Category: {ticket.selectedCategory}
+                    </span>
+                  )}
+                  {!isFree && (
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                      Paid: ₹{ticket.amountPaid} ({ticket.priceTier === 'early_bird' ? 'Early Bird' : 'Regular'})
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Date, Time & Venue */}
