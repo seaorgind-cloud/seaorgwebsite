@@ -1,4 +1,5 @@
 import type { RazorpayConfig } from '../types';
+import { apiCreateRazorpayOrder, apiSyncUpsert } from './api';
 
 const RAZORPAY_CONFIG_KEY = 'sea_v4_razorpay_config';
 
@@ -27,8 +28,11 @@ export const getRazorpayConfig = (): RazorpayConfig => {
   };
 };
 
-export const saveRazorpayConfig = (config: RazorpayConfig): void => {
+export const saveRazorpayConfig = (config: RazorpayConfig, skipRemoteSync = false): void => {
   localStorage.setItem(RAZORPAY_CONFIG_KEY, JSON.stringify(config));
+  if (!skipRemoteSync) {
+    apiSyncUpsert('settings/payment', config);
+  }
 };
 
 export interface RazorpayCheckoutParams {
@@ -38,6 +42,7 @@ export interface RazorpayCheckoutParams {
   donorPhone?: string;
   purpose: string;
   description?: string;
+  orderId?: string;
   notes?: Record<string, string>;
   onSuccess: (result: {
     paymentId: string;
@@ -54,7 +59,7 @@ export const launchRazorpayCheckout = (params: RazorpayCheckoutParams): { launch
 
   if (keyId && typeof window.Razorpay === 'function') {
     try {
-      const rzp = new window.Razorpay({
+      const options: Record<string, unknown> = {
         key: keyId,
         amount: Math.round(params.amountInr * 100), // Razorpay expects paise
         currency: 'INR',
@@ -89,7 +94,11 @@ export const launchRazorpayCheckout = (params: RazorpayCheckoutParams): { launch
             if (params.onCancel) params.onCancel();
           },
         },
-      });
+      };
+      if (params.orderId) {
+        options.order_id = params.orderId;
+      }
+      const rzp = new window.Razorpay(options);
       rzp.open();
       return { launchedLive: true };
     } catch (err) {
@@ -100,6 +109,32 @@ export const launchRazorpayCheckout = (params: RazorpayCheckoutParams): { launch
   }
 
   return { launchedLive: false };
+};
+
+export const createOrderAndLaunchRazorpay = async (
+  params: RazorpayCheckoutParams
+): Promise<{ launchedLive: boolean }> => {
+  const config = getRazorpayConfig();
+  let effectiveKeyId = config.keyId.trim();
+  let orderId = params.orderId;
+
+  const orderRes = await apiCreateRazorpayOrder({
+    amountInr: params.amountInr,
+    receipt: `sea_${Date.now().toString().slice(-8)}`,
+    notes: params.notes,
+  });
+
+  if (orderRes.ok) {
+    if (orderRes.keyId && !effectiveKeyId) {
+      effectiveKeyId = orderRes.keyId.trim();
+      saveRazorpayConfig({ ...config, keyId: effectiveKeyId }, true);
+    }
+    if (orderRes.orderId) {
+      orderId = orderRes.orderId;
+    }
+  }
+
+  return launchRazorpayCheckout({ ...params, orderId });
 };
 
 export const launchRazorpayDonation = launchRazorpayCheckout;

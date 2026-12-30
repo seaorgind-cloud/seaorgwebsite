@@ -397,6 +397,43 @@ export const JobsPage: React.FC<JobsPageProps> = ({
             and the hiring process.
           </p>
 
+          {/* How referrals work + Career resources */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
+              <h3 className="text-lg font-extrabold text-[#0A224E]">How referrals work</h3>
+              <ol className="text-xs text-slate-700 space-y-2 list-decimal list-inside">
+                <li>Find a role marked &ldquo;Referral available&rdquo;.</li>
+                <li>Request a referral &mdash; share your resume and a short note through the portal.</li>
+                <li>
+                  The member reviews your profile and, if it&rsquo;s a good fit, refers you through
+                  their company&rsquo;s process.
+                </li>
+                <li>You hear back on the status of your request in your dashboard.</li>
+              </ol>
+              <p className="text-[11px] text-slate-500 pt-1 italic">
+                Note: Referrals are at the member&rsquo;s discretion. A referral is an introduction,
+                not a guarantee of selection.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
+              <h3 className="text-lg font-extrabold text-[#0A224E]">Career resources</h3>
+              <ul className="text-xs text-slate-700 space-y-1.5">
+                <li>&bull; <strong>Resume templates:</strong> clean, ATS-friendly templates.</li>
+                <li>&bull; <strong>Interview guides:</strong> common technical &amp; behavioural questions.</li>
+                <li>&bull; <strong>LinkedIn checklist &amp; salary conversation tips.</strong></li>
+              </ul>
+              <div className="pt-2 flex flex-wrap gap-2">
+                <button
+                  onClick={() => onNavigate('news')}
+                  className="px-4 py-2 rounded-full bg-white border border-slate-300 text-xs font-bold text-[#0A224E] cursor-pointer"
+                >
+                  Download Career Guides
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Controls */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200">
             <div className="relative flex-1">
@@ -536,43 +573,6 @@ export const JobsPage: React.FC<JobsPageProps> = ({
               ))}
             </div>
           )}
-
-          {/* How referrals work + Career clinics + Resources */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
-            <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
-              <h3 className="text-lg font-extrabold text-[#0A224E]">How referrals work</h3>
-              <ol className="text-xs text-slate-700 space-y-2 list-decimal list-inside">
-                <li>Find a role marked &ldquo;Referral available&rdquo;.</li>
-                <li>Request a referral &mdash; share your resume and a short note through the portal.</li>
-                <li>
-                  The member reviews your profile and, if it&rsquo;s a good fit, refers you through
-                  their company&rsquo;s process.
-                </li>
-                <li>You hear back on the status of your request in your dashboard.</li>
-              </ol>
-              <p className="text-[11px] text-slate-500 pt-1 italic">
-                Note: Referrals are at the member&rsquo;s discretion. A referral is an introduction,
-                not a guarantee of selection.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
-              <h3 className="text-lg font-extrabold text-[#0A224E]">Career resources &amp; clinics</h3>
-              <ul className="text-xs text-slate-700 space-y-1.5">
-                <li>&bull; <strong>Resume templates:</strong> clean, ATS-friendly templates.</li>
-                <li>&bull; <strong>Interview guides:</strong> common technical &amp; behavioural questions.</li>
-                <li>&bull; <strong>LinkedIn checklist &amp; salary conversation tips.</strong></li>
-              </ul>
-              <div className="pt-2 flex flex-wrap gap-2">
-                <button
-                  onClick={() => onNavigate('news')}
-                  className="px-4 py-2 rounded-full bg-white border border-slate-300 text-xs font-bold text-[#0A224E] cursor-pointer"
-                >
-                  Download Career Guides
-                </button>
-              </div>
-            </div>
-          </div>
 
           {/* Stay Safe Notice */}
           <div className="p-6 rounded-2xl bg-[#FFF7F0] border border-[#FF6600]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -1,3 +1,5 @@
+import type { RazorpayConfig } from '../types';
+
 const API_BASE = '/api';
 
 export interface BootstrapPayload {
@@ -12,6 +14,7 @@ export interface BootstrapPayload {
   jobs?: unknown[];
   concerns?: unknown[];
   campaigns?: unknown[];
+  paymentConfig?: RazorpayConfig;
 }
 
 export async function apiBootstrap(): Promise<BootstrapPayload | null> {
@@ -59,9 +62,14 @@ export async function apiSyncDelete(resource: string, id: string): Promise<void>
 export async function apiSendOtp(payload: {
   channel: 'whatsapp' | 'email';
   target: string;
-  code: string;
   countryCode?: string;
-}): Promise<{ ok: boolean; delivered: boolean; channel: string; message?: string }> {
+}): Promise<{
+  ok: boolean;
+  delivered: boolean;
+  channel: string;
+  previewCode?: string;
+  message?: string;
+}> {
   try {
     const res = await fetch(`${API_BASE}/otp/send`, {
       method: 'POST',
@@ -79,9 +87,56 @@ export async function apiSendOtp(payload: {
       ok: boolean;
       delivered: boolean;
       channel: string;
+      previewCode?: string;
       message?: string;
     };
   } catch {
     return { ok: false, delivered: false, channel: payload.channel };
+  }
+}
+
+export async function apiVerifyOtp(payload: {
+  channel: 'whatsapp' | 'email';
+  target: string;
+  code: string;
+}): Promise<{ ok: boolean; verified: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/otp/verify`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { ok: false, verified: false, error: 'Verification service unavailable.' };
+    }
+    return (await res.json()) as { ok: boolean; verified: boolean; error?: string };
+  } catch {
+    return { ok: false, verified: false, error: 'Network error while verifying OTP.' };
+  }
+}
+
+export async function apiCreateRazorpayOrder(payload: {
+  amountInr: number;
+  receipt?: string;
+  notes?: Record<string, string>;
+}): Promise<{ ok: boolean; orderId?: string | null; keyId?: string; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/razorpay/order`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return { ok: false };
+    return (await res.json()) as { ok: boolean; orderId?: string | null; keyId?: string; error?: string };
+  } catch {
+    return { ok: false };
   }
 }

@@ -16,7 +16,7 @@ import {
   saveUser,
   setCurrentUser,
 } from '../services/storage';
-import { apiSendOtp } from '../services/api';
+import { apiSendOtp, apiVerifyOtp } from '../services/api';
 import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
@@ -104,6 +104,10 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtp, setEmailOtp] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpErrorMsg, setOtpErrorMsg] = useState('');
+  const [waPreviewHint, setWaPreviewHint] = useState('');
   const [profilePhoto, setProfilePhoto] = useState('');
   const [stateName, setStateName] = useState('Telangana');
   const [city, setCity] = useState('Hyderabad');
@@ -237,6 +241,20 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
     return age >= 18;
   };
 
+  const mobileDigits = mobile.replace(/\D/g, '');
+  const whatsappDigits = (whatsappSame ? mobile : whatsappNumber).replace(/\D/g, '');
+  const isValidEmailInput = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const areBasicDetailsComplete = Boolean(
+    fullName.trim().length >= 3 &&
+      gender &&
+      isAge18Plus(dob) &&
+      (isIndianMobile ? /^\d{10}$/.test(mobileDigits) : mobileDigits.length >= 6) &&
+      (isIndianMobile ? whatsappSame || /^\d{10}$/.test(whatsappDigits) : true) &&
+      isValidEmailInput &&
+      (!isIndianMobile || (stateName && city))
+  );
+  const isStep1OtpVerified = isIndianMobile ? mobileVerified : emailVerified;
+
   const handleNext = () => {
     if (step === 1) {
       if (fullName.trim().length < 3) {
@@ -247,31 +265,32 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         onShowToast('Age Requirement', 'Please enter a valid Date of Birth (must be 18 or older).', 'error');
         return;
       }
-      const digits = mobile.replace(/\D/g, '');
-      if (isIndianMobile && !/^\d{10}$/.test(digits)) {
+      if (isIndianMobile && !/^\d{10}$/.test(mobileDigits)) {
         onShowToast('Mobile Number', 'Please enter a valid 10-digit +91 mobile number.', 'error');
         return;
       }
-      if (!isIndianMobile && digits.length < 6) {
+      if (!isIndianMobile && mobileDigits.length < 6) {
         onShowToast('Mobile Number', 'Please enter a valid mobile / WhatsApp number.', 'error');
         return;
       }
-      if (isIndianMobile && !mobileVerified) {
-        onShowToast('Verify WhatsApp OTP', 'Please verify your +91 WhatsApp number using the 6-digit WhatsApp OTP.', 'error');
+      if (!isValidEmailInput) {
+        onShowToast('Valid Email Required', 'Please enter a valid active email address.', 'error');
         return;
       }
-      if (!email.includes('@') || !emailVerified) {
+      if (isIndianMobile && (!stateName || !city)) {
+        onShowToast('Location Required', 'Please select your state and city.', 'error');
+        return;
+      }
+      if (isIndianMobile && !mobileVerified) {
+        onShowToast('Verify WhatsApp OTP', 'Please complete WhatsApp OTP verification before continuing.', 'error');
+        return;
+      }
+      if (!isIndianMobile && !emailVerified) {
         onShowToast(
           'Verify Email OTP',
-          isIndianMobile
-            ? 'Please enter an active email and verify via OTP.'
-            : 'International number selected — please verify your active email via Email OTP.',
+          'Please verify the Email OTP sent to your email address before continuing.',
           'error'
         );
-        return;
-      }
-      if (!stateName || !city) {
-        onShowToast('Location Required', 'Please select your state and city.', 'error');
         return;
       }
     } else if (step === 2) {
@@ -318,8 +337,16 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         ...existingUsers.map((u) => u.memberId),
       ]);
 
-      const cityCode = city.slice(0, 3).toUpperCase() || 'HYD';
-      const stateCode = stateName === 'Telangana' ? 'TS' : stateName.slice(0, 2).toUpperCase();
+      const resolvedState = isIndianMobile ? stateName : 'International';
+      const resolvedCity = isIndianMobile
+        ? city
+        : COUNTRY_CODES.find((c) => c.code === countryCode)?.label || 'International';
+      const cityCode = isIndianMobile ? city.slice(0, 3).toUpperCase() || 'HYD' : 'INT';
+      const stateCode = isIndianMobile
+        ? stateName === 'Telangana'
+          ? 'TS'
+          : stateName.slice(0, 2).toUpperCase()
+        : 'GL';
 
       let applicationNumber = '';
       do {
@@ -348,13 +375,13 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         whatsappNumber: whatsappSame ? `${phonePrefix}${mobile.trim()}` : `${phonePrefix}${whatsappNumber.trim()}`,
         email: email.trim(),
         profilePhoto: profilePhoto || undefined,
-        state: stateName,
-        city,
-        area: workingLocation.trim() || livingLocation.trim() || undefined,
-        workingLocation: workingLocation.trim() || undefined,
-        livingLocation: livingLocation.trim() || undefined,
-        nativeLocation: nativeLocation.trim() || undefined,
-        pinCode: pinCode.trim() || undefined,
+        state: resolvedState,
+        city: resolvedCity,
+        area: isIndianMobile ? workingLocation.trim() || livingLocation.trim() || undefined : undefined,
+        workingLocation: isIndianMobile ? workingLocation.trim() || undefined : undefined,
+        livingLocation: isIndianMobile ? livingLocation.trim() || undefined : undefined,
+        nativeLocation: isIndianMobile ? nativeLocation.trim() || undefined : undefined,
+        pinCode: isIndianMobile ? pinCode.trim() || undefined : undefined,
         currentStatus,
         sector,
         organisation: organisation.trim() || undefined,
@@ -391,9 +418,9 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
         validUntil: 'Active Community Member',
         isVerified: true,
         avatar: profilePhoto || undefined,
-        state: stateName,
-        city,
-        area: workingLocation.trim() || livingLocation.trim() || undefined,
+        state: resolvedState,
+        city: resolvedCity,
+        area: isIndianMobile ? workingLocation.trim() || livingLocation.trim() || undefined : undefined,
         sector,
         functionalArea,
         experience,
@@ -631,8 +658,8 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Mobile / WhatsApp + OTP (SEA-001 & SEA-002) */}
-                    <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
+                    {/* Country Code, Mobile / WhatsApp & Email */}
+                    <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-4">
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                         <div className="md:col-span-4">
                           <label className="block text-xs font-bold text-[#0A224E] mb-1">
@@ -645,6 +672,12 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                               setCountryCode(next);
                               setMobileVerified(false);
                               setMobileOtpSent(false);
+                              setEmailVerified(false);
+                              setEmailOtpSent(false);
+                              setMobileOtp('');
+                              setEmailOtp('');
+                              setOtpErrorMsg('');
+                              setWaPreviewHint('');
                             }}
                             className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
                           >
@@ -656,7 +689,7 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                           </select>
                         </div>
 
-                        <div className="md:col-span-5">
+                        <div className="md:col-span-8">
                           <label className="block text-xs font-bold text-[#0A224E] mb-1">
                             Mobile / WhatsApp number * {isIndianMobile ? '(10 digits)' : ''}
                           </label>
@@ -667,309 +700,383 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                             onChange={(e) => {
                               setMobile(e.target.value);
                               setMobileVerified(false);
+                              setMobileOtpSent(false);
+                              setOtpErrorMsg('');
                             }}
                             className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
                           />
                         </div>
-
-                        <div className="md:col-span-3">
-                          {isIndianMobile && !mobileVerified && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const digits = mobile.replace(/\D/g, '');
-                                if (!/^\d{10}$/.test(digits)) {
-                                  onShowToast('Enter Mobile', 'Enter a 10-digit +91 WhatsApp mobile number first.', 'error');
-                                  return;
-                                }
-                                const waTarget = whatsappSame
-                                  ? digits
-                                  : whatsappNumber.replace(/\D/g, '') || digits;
-                                const code = '123456';
-                                const res = await apiSendOtp({
-                                  channel: 'whatsapp',
-                                  target: waTarget,
-                                  code,
-                                  countryCode: '+91',
-                                });
-                                setMobileOtpSent(true);
-                                if (!res.delivered) {
-                                  setMobileOtp(code);
-                                  onShowToast(
-                                    'WhatsApp OTP (Preview)',
-                                    `No SMS is sent — OTP is WhatsApp only. Use code ${code} while WhatsApp API keys are pending setup.`,
-                                    'info'
-                                  );
-                                } else {
-                                  setMobileOtp('');
-                                  onShowToast(
-                                    'WhatsApp OTP Sent',
-                                    `OTP sent to WhatsApp number +91 ${waTarget} (no SMS is sent).`,
-                                    'success'
-                                  );
-                                }
-                              }}
-                              className="w-full px-4 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
-                            >
-                              Send WhatsApp OTP
-                            </button>
-                          )}
-                        </div>
                       </div>
 
-                      {/* Notice next to WhatsApp field */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <label className="flex items-center gap-2 text-xs text-slate-700">
                           <input
                             type="checkbox"
                             checked={whatsappSame}
-                            onChange={(e) => setWhatsappSame(e.target.checked)}
+                            onChange={(e) => {
+                              setWhatsappSame(e.target.checked);
+                              setMobileVerified(false);
+                              setMobileOtpSent(false);
+                            }}
                           />
                           <span>WhatsApp on same number?</span>
                         </label>
-                        <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5">
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>No SMS will be sent for registration &mdash; OTP is delivered on WhatsApp only.</span>
-                        </p>
+                        {isIndianMobile && (
+                          <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5">
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>No SMS will be sent for registration &mdash; OTP is delivered on WhatsApp only.</span>
+                          </p>
+                        )}
                       </div>
 
                       {!whatsappSame && (
                         <div className="flex flex-wrap items-center gap-3">
                           <input
                             type="tel"
-                            placeholder="WhatsApp 10-digit number"
+                            placeholder="WhatsApp number"
                             value={whatsappNumber}
                             onChange={(e) => {
                               setWhatsappNumber(e.target.value);
                               setMobileVerified(false);
+                              setMobileOtpSent(false);
                             }}
                             className="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs"
                           />
-                          <span className="text-[11px] text-slate-600">
-                            WhatsApp OTP will be delivered to this number only (no SMS).
-                          </span>
+                          {isIndianMobile && (
+                            <span className="text-[11px] text-slate-600">
+                              WhatsApp OTP will be delivered to this number only (no SMS).
+                            </span>
+                          )}
                         </div>
                       )}
 
                       {!isIndianMobile && (
-                        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-[#0A224E] flex items-center gap-2">
+                        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-[#0A224E] flex items-center gap-2 font-bold">
                           <Mail className="w-4 h-4 text-[#0063C6] shrink-0" />
                           <span>
-                            International number selected ({countryCode}) &mdash; verification automatically switched to{' '}
-                            <strong>Email OTP</strong> below.
+                            International number selected ({countryCode === 'OTHER' ? 'Other' : countryCode}) &mdash; your verification will be done via Email OTP please check your email for OTP.
                           </span>
                         </div>
                       )}
 
+                      {/* Email address field */}
+                      <div>
+                        <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                          Email address * {!isIndianMobile && <span className="text-[#0063C6]">(Required for Email OTP verification)</span>}
+                        </label>
+                        <input
+                          type="email"
+                          placeholder="you@domain.com"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            setEmailVerified(false);
+                            setEmailOtpSent(false);
+                            setEmailOtp('');
+                            setOtpErrorMsg('');
+                          }}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
+                        />
+                        <ActiveEmailNotice />
+                      </div>
+                    </div>
+
+                    {/* Location Details — visible ONLY when India (+91) is selected */}
+                    {isIndianMobile && (
+                      <div className="pt-4 border-t border-slate-200 space-y-4">
+                        <h4 className="text-sm font-extrabold text-[#0A224E]">Location Details</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              State *
+                            </label>
+                            <select
+                              value={stateName}
+                              onChange={(e) => {
+                                const nextState = e.target.value;
+                                setStateName(nextState);
+                                setCity((STATES_AND_CITIES[nextState] || ['Other City'])[0]);
+                              }}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                            >
+                              {Object.keys(STATES_AND_CITIES).map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              City / District *
+                            </label>
+                            <select
+                              value={city}
+                              onChange={(e) => setCity(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                            >
+                              {citiesForState.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              Current Working Location
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Mind Space, Raidurg, Hyderabad"
+                              value={workingLocation}
+                              onChange={(e) => setWorkingLocation(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                            />
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
+                              Tip: Mind Space, Raidurg, Hyderabad
+                            </span>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              Living Location
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Kukatpally, Hyderabad"
+                              value={livingLocation}
+                              onChange={(e) => setLivingLocation(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                            />
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
+                              Tip: Kukatpally, Hyderabad
+                            </span>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              Native Location
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Village, District, State"
+                              value={nativeLocation}
+                              onChange={(e) => setNativeLocation(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                            />
+                            <span className="text-[11px] text-slate-500 mt-0.5 block">
+                              Tip: Village, District, State
+                            </span>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-[#0A224E] mb-1">
+                              PIN # of Native Location
+                            </label>
+                            <input
+                              type="text"
+                              maxLength={6}
+                              placeholder="e.g. 500081"
+                              value={pinCode}
+                              onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bottom OTP Verification Box (Enabled only after Basic Details are complete) */}
+                    <div className="p-4 sm:p-5 rounded-2xl bg-[#F7F9FC] border border-blue-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-extrabold text-[#0A224E]">
+                            {isIndianMobile ? 'WhatsApp OTP Verification (+91)' : 'Email OTP Verification'}
+                          </h4>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            {!areBasicDetailsComplete
+                              ? 'Enter your full name, valid DOB (18+), mobile number, email address, and required details above to enable OTP.'
+                              : isIndianMobile
+                                ? 'OTP will be delivered to your +91 WhatsApp number only (no SMS is sent).'
+                                : 'Click Send Email OTP and enter the 6-digit code sent to your active email.'}
+                          </p>
+                        </div>
+
+                        {isIndianMobile ? (
+                          !mobileVerified && (
+                            <button
+                              type="button"
+                              disabled={!areBasicDetailsComplete || otpSending}
+                              onClick={async () => {
+                                setOtpErrorMsg('');
+                                setOtpSending(true);
+                                const res = await apiSendOtp({
+                                  channel: 'whatsapp',
+                                  target: whatsappDigits,
+                                  countryCode: '+91',
+                                });
+                                setOtpSending(false);
+                                setMobileOtpSent(true);
+                                if (res.delivered) {
+                                  setWaPreviewHint('');
+                                  setMobileOtp('');
+                                  onShowToast(
+                                    'WhatsApp OTP Sent',
+                                    `OTP sent to WhatsApp +91 ${whatsappDigits}.`,
+                                    'success'
+                                  );
+                                } else {
+                                  const hint = res.previewCode || '';
+                                  setWaPreviewHint(hint);
+                                  onShowToast(
+                                    'WhatsApp OTP Generated',
+                                    hint
+                                      ? `WhatsApp API pending — enter preview code ${hint} below.`
+                                      : 'WhatsApp API unavailable.',
+                                    'info'
+                                  );
+                                }
+                              }}
+                              className="px-5 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed shrink-0"
+                            >
+                              {otpSending ? 'Sending...' : mobileOtpSent ? 'Resend WhatsApp OTP' : 'Send WhatsApp OTP'}
+                            </button>
+                          )
+                        ) : (
+                          !emailVerified && (
+                            <button
+                              type="button"
+                              disabled={!areBasicDetailsComplete || otpSending}
+                              onClick={async () => {
+                                setOtpErrorMsg('');
+                                setOtpSending(true);
+                                const res = await apiSendOtp({
+                                  channel: 'email',
+                                  target: email.trim(),
+                                  countryCode,
+                                });
+                                setOtpSending(false);
+                                if (!res.ok) {
+                                  const err = res.message || 'Could not send OTP to your email.';
+                                  setOtpErrorMsg(err);
+                                  onShowToast('Email OTP Error', err, 'error');
+                                  return;
+                                }
+                                setEmailOtpSent(true);
+                                setEmailOtp('');
+                                onShowToast(
+                                  'Email OTP Sent',
+                                  res.message || `Please check ${email.trim()} for your 6-digit OTP.`,
+                                  'success'
+                                );
+                              }}
+                              className="px-5 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed shrink-0"
+                            >
+                              {otpSending ? 'Sending...' : emailOtpSent ? 'Resend Email OTP' : 'Send Email OTP'}
+                            </button>
+                          )
+                        )}
+                      </div>
+
+                      {otpErrorMsg && (
+                        <p className="text-xs font-bold text-rose-600">{otpErrorMsg}</p>
+                      )}
+
                       {isIndianMobile && mobileOtpSent && !mobileVerified && (
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="space-y-2 pt-1">
+                          {waPreviewHint && (
+                            <p className="text-[11px] font-semibold text-amber-700">
+                              WhatsApp API token pending in GoDaddy config &mdash; preview code: <strong>{waPreviewHint}</strong>
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              maxLength={6}
+                              placeholder="Enter 6-digit WhatsApp OTP"
+                              value={mobileOtp}
+                              onChange={(e) => setMobileOtp(e.target.value.replace(/\D/g, ''))}
+                              className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-52"
+                            />
+                            <button
+                              type="button"
+                              disabled={mobileOtp.trim().length !== 6 || otpVerifying}
+                              onClick={async () => {
+                                setOtpErrorMsg('');
+                                setOtpVerifying(true);
+                                const res = await apiVerifyOtp({
+                                  channel: 'whatsapp',
+                                  target: whatsappDigits,
+                                  code: mobileOtp.trim(),
+                                });
+                                setOtpVerifying(false);
+                                if (res.verified) {
+                                  setMobileVerified(true);
+                                  onShowToast('WhatsApp Verified', 'Your WhatsApp number is verified!', 'success');
+                                } else {
+                                  setOtpErrorMsg(res.error || 'Invalid OTP code.');
+                                }
+                              }}
+                              className="px-4 py-2 rounded-full bg-[#0A224E] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {otpVerifying ? 'Verifying...' : 'Verify WhatsApp OTP'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {!isIndianMobile && emailOtpSent && !emailVerified && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
                           <input
                             type="text"
                             maxLength={6}
-                            placeholder="Enter 6-digit WhatsApp OTP"
-                            value={mobileOtp}
-                            onChange={(e) => setMobileOtp(e.target.value)}
-                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-48"
+                            placeholder="Enter 6-digit Email OTP"
+                            value={emailOtp}
+                            onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
+                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-52"
                           />
                           <button
                             type="button"
-                            onClick={() => {
-                              if (mobileOtp.trim().length === 6) setMobileVerified(true);
+                            disabled={emailOtp.trim().length !== 6 || otpVerifying}
+                            onClick={async () => {
+                              setOtpErrorMsg('');
+                              setOtpVerifying(true);
+                              const res = await apiVerifyOtp({
+                                channel: 'email',
+                                target: email.trim(),
+                                code: emailOtp.trim(),
+                              });
+                              setOtpVerifying(false);
+                              if (res.verified) {
+                                setEmailVerified(true);
+                                onShowToast('Email Verified', 'Your active email is verified!', 'success');
+                              } else {
+                                const msg = res.error || 'Invalid or expired Email OTP. Please check your inbox.';
+                                setOtpErrorMsg(msg);
+                                onShowToast('Invalid OTP', msg, 'error');
+                              }
                             }}
-                            className="px-4 py-2 rounded-full bg-[#0A224E] text-white text-xs font-bold cursor-pointer"
+                            className="px-4 py-2 rounded-full bg-[#0A224E] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                           >
-                            Verify WhatsApp OTP
+                            {otpVerifying ? 'Verifying...' : 'Verify Email OTP'}
                           </button>
                         </div>
                       )}
 
                       {isIndianMobile && mobileVerified && (
                         <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4" /> WhatsApp number verified (+91 {whatsappSame ? mobile : whatsappNumber})
+                          <CheckCircle2 className="w-4 h-4" /> WhatsApp number verified (+91 {whatsappDigits}) &mdash; you can now click Continue.
                         </p>
                       )}
-                    </div>
 
-                    {/* Email + OTP (SEA-001 & SEA-003) */}
-                    <div className="p-4 rounded-2xl bg-[#F7F9FC] border border-slate-200 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-                        <div className="flex-1">
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Email address * {!isIndianMobile && <span className="text-[#0063C6]">(Required for Email OTP verification)</span>}
-                          </label>
-                          <input
-                            type="email"
-                            placeholder="you@domain.com"
-                            value={email}
-                            onChange={(e) => {
-                              setEmail(e.target.value);
-                              setEmailVerified(false);
-                            }}
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm"
-                          />
-                          <ActiveEmailNotice />
-                        </div>
-                        {!emailVerified && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!email.includes('@')) {
-                                onShowToast('Enter Email', 'Enter a valid email address first.', 'error');
-                                return;
-                              }
-                              const code = '654321';
-                              const res = await apiSendOtp({
-                                channel: 'email',
-                                target: email.trim(),
-                                code,
-                              });
-                              setEmailOtpSent(true);
-                              if (res.delivered) {
-                                setEmailOtp('');
-                                onShowToast('Email OTP Sent', `Verification OTP sent to ${email.trim()}.`, 'success');
-                              } else {
-                                setEmailOtp(code);
-                                onShowToast('Email OTP Ready', `Use 6-digit code ${code} to verify email.`, 'info');
-                              }
-                            }}
-                            className="sm:mt-6 px-5 py-2.5 rounded-full bg-[#0063C6] text-white text-xs font-bold cursor-pointer shrink-0"
-                          >
-                            Send Email OTP
-                          </button>
-                        )}
-                      </div>
-                      {emailOtpSent && !emailVerified && (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            maxLength={6}
-                            placeholder="Enter 6-digit email OTP"
-                            value={emailOtp}
-                            onChange={(e) => setEmailOtp(e.target.value)}
-                            className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs w-48"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (emailOtp.trim().length === 6) setEmailVerified(true);
-                            }}
-                            className="px-4 py-2 rounded-full bg-[#0A224E] text-white text-xs font-bold cursor-pointer"
-                          >
-                            Verify Email
-                          </button>
-                        </div>
-                      )}
-                      {emailVerified && (
-                        <p className="text-xs font-bold text-[#0063C6] flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4" /> Email verified
+                      {!isIndianMobile && emailVerified && (
+                        <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4" /> Email verified ({email.trim()}) &mdash; you can now click Continue.
                         </p>
                       )}
-                    </div>
-
-                    {/* Merged Location Fields (SEA-004) */}
-                    <div className="pt-4 border-t border-slate-200 space-y-4">
-                      <h4 className="text-sm font-extrabold text-[#0A224E]">Location Details</h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            State *
-                          </label>
-                          <select
-                            value={stateName}
-                            onChange={(e) => {
-                              const nextState = e.target.value;
-                              setStateName(nextState);
-                              setCity((STATES_AND_CITIES[nextState] || ['Other City'])[0]);
-                            }}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                          >
-                            {Object.keys(STATES_AND_CITIES).map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            City / District *
-                          </label>
-                          <select
-                            value={city}
-                            onChange={(e) => setCity(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-                          >
-                            {citiesForState.map((c) => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Current Working Location
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. Mind Space, Raidurg, Hyderabad"
-                            value={workingLocation}
-                            onChange={(e) => setWorkingLocation(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                          />
-                          <span className="text-[11px] text-slate-500 mt-0.5 block">
-                            Tip: Mind Space, Raidurg, Hyderabad
-                          </span>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Living Location
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. Kukatpally, Hyderabad"
-                            value={livingLocation}
-                            onChange={(e) => setLivingLocation(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                          />
-                          <span className="text-[11px] text-slate-500 mt-0.5 block">
-                            Tip: Kukatpally, Hyderabad
-                          </span>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            Native Location
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. Village, District, State"
-                            value={nativeLocation}
-                            onChange={(e) => setNativeLocation(e.target.value)}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                          />
-                          <span className="text-[11px] text-slate-500 mt-0.5 block">
-                            Tip: Village, District, State
-                          </span>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-[#0A224E] mb-1">
-                            PIN # of Native Location
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={6}
-                            placeholder="e.g. 500081"
-                            value={pinCode}
-                            onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                          />
-                        </div>
-                      </div>
                     </div>
                   </div>
                 )}
@@ -1359,8 +1466,9 @@ export const JoinSeaPage: React.FC<JoinSeaPageProps> = ({
                   {step < 4 ? (
                     <button
                       type="button"
+                      disabled={step === 1 && (!areBasicDetailsComplete || !isStep1OtpVerified)}
                       onClick={handleNext}
-                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#0063C6] hover:bg-[#0052A3] text-white text-xs font-bold cursor-pointer disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
                     >
                       <span>Continue</span>
                       <ArrowRight className="w-3.5 h-3.5" />

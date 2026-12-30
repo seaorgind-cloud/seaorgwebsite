@@ -10,6 +10,7 @@ import type {
   User,
 } from '../types';
 import { apiBootstrap, apiSyncDelete, apiSyncUpsert } from './api';
+import { saveRazorpayConfig } from './razorpayService';
 
 const USERS_KEY = 'sea_v4_users';
 const CURRENT_USER_KEY = 'sea_v4_current_user';
@@ -71,6 +72,9 @@ export const hydrateStorageFromServer = async (): Promise<boolean> => {
   if (Array.isArray(data.jobs)) safeSetItem(JOBS_KEY, JSON.stringify(data.jobs));
   if (Array.isArray(data.concerns)) safeSetItem(CONCERNS_KEY, JSON.stringify(data.concerns));
   if (Array.isArray(data.campaigns)) safeSetItem(CAMPAIGNS_KEY, JSON.stringify(data.campaigns));
+  if (data.paymentConfig && data.paymentConfig.keyId) {
+    saveRazorpayConfig(data.paymentConfig, true);
+  }
   return true;
 };
 

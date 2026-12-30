@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { DonationRecord, RouteKey, User } from '../types';
-import { launchRazorpayDonation } from '../services/razorpayService';
+import { createOrderAndLaunchRazorpay, getRazorpayConfig } from '../services/razorpayService';
 import {
   buildDonationMailtoUrl,
   dispatchDonationReceiptEmail,
@@ -117,7 +117,7 @@ export const DonatePage: React.FC<DonatePageProps> = ({
     );
   };
 
-  const handleDonateSubmit = (e: React.FormEvent) => {
+  const handleDonateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!donorName.trim() || !donorEmail.trim()) {
       onShowToast('Missing Details', 'Please enter your name and email address for the receipt.', 'error');
@@ -138,12 +138,13 @@ export const DonatePage: React.FC<DonatePageProps> = ({
 
     setIsProcessing(true);
 
-    const { launchedLive } = launchRazorpayDonation({
+    const { launchedLive } = await createOrderAndLaunchRazorpay({
       amountInr: amount,
       donorName: donorName.trim(),
       donorEmail: donorEmail.trim(),
       donorPhone: donorPhone.trim(),
       purpose,
+      description: `SEA Foundation Contribution — ${purpose}`,
       onSuccess: ({ paymentId, orderId, isLiveGateway }) => {
         finalizeDonation(paymentId, isLiveGateway, orderId);
       },
@@ -299,9 +300,19 @@ export const DonatePage: React.FC<DonatePageProps> = ({
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F7F9FC] border border-slate-200 text-[11px] font-bold text-[#0063C6]">
-                    <CreditCard className="w-3.5 h-3.5" /> Secure Online Payment
+                    <CreditCard className="w-3.5 h-3.5" />
+                    {getRazorpayConfig().keyId.trim()
+                      ? 'Secure Razorpay Checkout'
+                      : 'Gateway Preview Mode'}
                   </span>
                 </div>
+
+                {!getRazorpayConfig().keyId.trim() && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    <strong>Payment Gateway Setup Pending:</strong> Configure your live Razorpay Key ID in{' '}
+                    <strong>Admin &rarr; Donations &amp; Payments</strong> to accept real online payments.
+                  </div>
+                )}
 
                 {/* Contribution Amount */}
                 <div>

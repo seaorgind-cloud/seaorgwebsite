@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { EventItem, EventTicket, User } from '../types';
 import { getStoredTickets, saveTicket, saveEvent } from '../services/storage';
-import { launchRazorpayCheckout } from '../services/razorpayService';
+import { createOrderAndLaunchRazorpay } from '../services/razorpayService';
 import { downloadTicket, printTicket, sendTicketToEmail } from '../utils/ticketService';
 import {
   formatRegistrationDeadline,
@@ -104,7 +104,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
     setIsBookingModalOpen(true);
   };
 
-  const handleConfirmRSVP = () => {
+  const handleConfirmRSVP = async () => {
     if (!selectedEvent || !currentUser) return;
     if (isEventRegistrationClosed(selectedEvent)) {
       onShowToast(
@@ -154,7 +154,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
 
     if (selectedEvent.type === 'paid' && pricing.activePrice > 0) {
       setIsProcessingPayment(true);
-      const { launchedLive } = launchRazorpayCheckout({
+      const { launchedLive } = await createOrderAndLaunchRazorpay({
         amountInr: pricing.activePrice,
         donorName: currentUser.name,
         donorEmail: currentUser.email,
@@ -367,7 +367,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                         </div>
                       )}
 
-                      {event.youtubeUrl && (
+                      {event.youtubeUrl ? (
                         <a
                           href={event.youtubeUrl}
                           target="_blank"
@@ -377,6 +377,10 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                           <span>Watch Session on YouTube</span>
                         </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 text-[11px] font-semibold">
+                          Event video not available
+                        </span>
                       )}
 
                       {event.type === 'paid' && event.premiumDiscountPercent && (

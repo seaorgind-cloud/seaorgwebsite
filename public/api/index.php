@@ -38,6 +38,67 @@ function fetchPayloadRows(PDO $pdo, string $table, string $orderCol = 'created_a
   return $rows;
 }
 
+function resolveMailHeaders(array $cfg): array {
+  $replyTo = trim((string)($cfg['from_email'] ?? 'seaorgind@gmail.com'));
+  $fromName = trim((string)($cfg['from_name'] ?? 'Software Employees Association (SEA)'));
+  $sender = trim((string)($cfg['mail_sender_email'] ?? ''));
+
+  if ($sender === '') {
+    $host = preg_replace('/^www\./i', '', trim((string)($_SERVER['HTTP_HOST'] ?? 'seaorg.in')));
+    $host = preg_replace('/:\d+$/', '', $host);
+    if ($host && strpos($host, '.') !== false && stripos($host, 'localhost') === false) {
+      $sender = "noreply@{$host}";
+    } else {
+      $sender = $replyTo;
+    }
+  }
+
+  $headers = "MIME-Version: 1.0\r\n"
+    . "Content-Type: text/html; charset=UTF-8\r\n"
+    . "From: {$fromName} <{$sender}>\r\n"
+    . "Reply-To: {$replyTo}\r\n";
+
+  return ['sender' => $sender, 'replyTo' => $replyTo, 'fromName' => $fromName, 'headers' => $headers];
+}
+
+function sendHtmlMail(string $to, string $subject, string $html, array $cfg): bool {
+  $emailApiUrl = trim((string)($cfg['email_api_url'] ?? ''));
+  $emailApiToken = trim((string)($cfg['email_api_token'] ?? ''));
+  $meta = resolveMailHeaders($cfg);
+
+  if ($emailApiUrl !== '' && $emailApiToken !== '' && function_exists('curl_init')) {
+    $ch = curl_init($emailApiUrl);
+    curl_setopt_array($ch, [
+      CURLOPT_POST => true,
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_HTTPHEADER => [
+        'Content-Type: application/json',
+        "Authorization: Bearer {$emailApiToken}",
+      ],
+      CURLOPT_POSTFIELDS => json_encode([
+        'from' => "{$meta['fromName']} <{$meta['sender']}>",
+        'to' => [$to],
+        'reply_to' => $meta['replyTo'],
+        'subject' => $subject,
+        'html' => $html,
+      ]),
+      CURLOPT_TIMEOUT => 8,
+    ]);
+    curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($code >= 200 && $code < 300) return true;
+  }
+
+  $extraParams = filter_var($meta['sender'], FILTER_VALIDATE_EMAIL)
+    ? "-f " . escapeshellarg($meta['sender'])
+    : '';
+  if ($extraParams !== '' && @mail($to, $subject, $html, $meta['headers'], $extraParams)) {
+    return true;
+  }
+  return @mail($to, $subject, $html, $meta['headers']);
+}
+
 function sendDonationReceiptMail(array $donation, array $cfg): bool {
   $to = trim((string)($donation['donorEmail'] ?? ''));
   if (!$to || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -45,7 +106,6 @@ function sendDonationReceiptMail(array $donation, array $cfg): bool {
   }
 
   $fromEmail = $cfg['from_email'] ?? 'seaorgind@gmail.com';
-  $fromName = $cfg['from_name'] ?? 'Software Employees Association (SEA)';
   $receiptId = (string)($donation['receiptId'] ?? '');
   $donorName = htmlspecialchars((string)($donation['donorName'] ?? 'Supporter'), ENT_QUOTES, 'UTF-8');
   $purpose = htmlspecialchars((string)($donation['purpose'] ?? 'General Community Fund'), ENT_QUOTES, 'UTF-8');
@@ -67,12 +127,100 @@ function sendDonationReceiptMail(array $donation, array $cfg): bool {
     . "<p style='font-size:12px;color:#475569;'>Helpdesk &amp; WhatsApp: +91 79893 89999 &bull; Email: {$fromEmail}</p>"
     . "</div></body></html>";
 
-  $headers = "MIME-Version: 1.0\r\n"
-    . "Content-Type: text/html; charset=UTF-8\r\n"
-    . "From: {$fromName} <{$fromEmail}>\r\n"
-    . "Reply-To: {$fromEmail}\r\n";
+  return sendHtmlMail($to, $subject, $html, $cfg);
+}
 
-  return @mail($to, $subject, $html, $headers);
+function storeOtpCode(?PDO $pdo, string $channel, string $target, string $code): void {
+  $normTarget = strtolower(trim($target));
+  $hash = hash('sha256', $code . ':' . $channel . ':' . $normTarget);
+  $expiresAt = time() + 600;
+
+  if ($pdo) {
+    try {
+      $pdo->exec("CREATE TABLE IF NOT EXISTS `otp_verifications` (`id` BIGINT AUTO_INCREMENT PRIMARY KEY, `channel` VARCHAR(20) NOT NULL, `target` VARCHAR(191) NOT NULL, `code_hash` VARCHAR(128) NOT NULL, `expires_at` INT NOT NULL, `created_at` INT NOT NULL, INDEX `idx_lookup` (`channel`, `target`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+      $del = $pdo->prepare("DELETE FROM `otp_verifications` WHERE `channel` = :c AND `target` = :t");
+      $del->execute([':c' => $channel, ':t' => $normTarget]);
+      $ins = $pdo->prepare("INSERT INTO `otp_verifications` (`channel`, `target`, `code_hash`, `expires_at`, `created_at`) VALUES (:c, :t, :h, :e, :cr)");
+      $ins->execute([':c' => $channel, ':t' => $normTarget, ':h' => $hash, ':e' => $expiresAt, ':cr' => time()]);
+      return;
+    } catch (Throwable $e) {
+      // fallback to temp file below
+    }
+  }
+
+  $file = sys_get_temp_dir() . '/sea_otp_' . md5($channel . ':' . $normTarget) . '.json';
+  @file_put_contents($file, json_encode(['hash' => $hash, 'expiresAt' => $expiresAt]));
+}
+
+function verifyOtpCode(?PDO $pdo, string $channel, string $target, string $code): bool {
+  $normTarget = strtolower(trim($target));
+  $expectedHash = hash('sha256', $code . ':' . $channel . ':' . $normTarget);
+
+  if ($pdo) {
+    try {
+      $stmt = $pdo->prepare("SELECT `id`, `code_hash`, `expires_at` FROM `otp_verifications` WHERE `channel` = :c AND `target` = :t ORDER BY `id` DESC LIMIT 1");
+      $stmt->execute([':c' => $channel, ':t' => $normTarget]);
+      $row = $stmt->fetch();
+      if ($row && (int)$row['expires_at'] >= time() && hash_equals((string)$row['code_hash'], $expectedHash)) {
+        $del = $pdo->prepare("DELETE FROM `otp_verifications` WHERE `id` = :id");
+        $del->execute([':id' => $row['id']]);
+        return true;
+      }
+      if ($row) return false;
+    } catch (Throwable $e) {
+      // fallback to temp file below
+    }
+  }
+
+  $file = sys_get_temp_dir() . '/sea_otp_' . md5($channel . ':' . $normTarget) . '.json';
+  if (!is_file($file)) return false;
+  $data = json_decode((string)@file_get_contents($file), true);
+  if (!is_array($data) || (int)($data['expiresAt'] ?? 0) < time()) return false;
+  if (hash_equals((string)($data['hash'] ?? ''), $expectedHash)) {
+    @unlink($file);
+    return true;
+  }
+  return false;
+}
+
+function getPaymentSettings(?PDO $pdo, ?array $cfg): array {
+  $base = [
+    'keyId' => trim((string)($cfg['razorpay_key_id'] ?? '')),
+    'organizationName' => (string)($cfg['from_name'] ?? 'Software Employees Association (SEA)'),
+    'emailWebhookUrl' => '',
+    'mode' => str_starts_with(trim((string)($cfg['razorpay_key_id'] ?? '')), 'rzp_live_') ? 'live' : 'test',
+  ];
+
+  if ($pdo) {
+    try {
+      $pdo->exec("CREATE TABLE IF NOT EXISTS `site_settings` (`setting_key` VARCHAR(64) PRIMARY KEY, `setting_value` LONGTEXT NOT NULL, `updated_at` INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+      $stmt = $pdo->prepare("SELECT `setting_value` FROM `site_settings` WHERE `setting_key` = 'payment' LIMIT 1");
+      $stmt->execute();
+      $row = $stmt->fetch();
+      if ($row) {
+        $saved = json_decode((string)$row['setting_value'], true);
+        if (is_array($saved)) {
+          return array_merge($base, array_filter($saved, fn($v) => $v !== null && $v !== ''));
+        }
+      }
+    } catch (Throwable $e) {
+      // fallback safely
+    }
+  }
+  return $base;
+}
+
+function savePaymentSettings(?PDO $pdo, array $settings): void {
+  if (!$pdo) return;
+  $pdo->exec("CREATE TABLE IF NOT EXISTS `site_settings` (`setting_key` VARCHAR(64) PRIMARY KEY, `setting_value` LONGTEXT NOT NULL, `updated_at` INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  $safe = [
+    'keyId' => trim((string)($settings['keyId'] ?? '')),
+    'organizationName' => trim((string)($settings['organizationName'] ?? 'Software Employees Association (SEA)')),
+    'emailWebhookUrl' => trim((string)($settings['emailWebhookUrl'] ?? '')),
+    'mode' => str_starts_with(trim((string)($settings['keyId'] ?? '')), 'rzp_live_') ? 'live' : 'test',
+  ];
+  $stmt = $pdo->prepare("INSERT INTO `site_settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('payment', :v, :u) ON DUPLICATE KEY UPDATE `setting_value`=VALUES(`setting_value`), `updated_at`=VALUES(`updated_at`)");
+  $stmt->execute([':v' => json_encode($safe, JSON_UNESCAPED_UNICODE), ':u' => time()]);
 }
 
 $routeParam = $_GET['route'] ?? '';
@@ -108,35 +256,37 @@ if ($resource === 'otp' && $itemId === 'send' && $method === 'POST') {
   $otpBody = getJsonBody();
   $channel = ($otpBody['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp';
   $target = trim((string)($otpBody['target'] ?? ''));
-  $code = preg_replace('/[^0-9A-Za-z]/', '', trim((string)($otpBody['code'] ?? '')));
   $countryCode = trim((string)($otpBody['countryCode'] ?? '+91'));
 
-  if ($target === '' || $code === '') {
-    respond(400, ['ok' => false, 'delivered' => false, 'error' => 'Target and code required']);
+  if ($target === '') {
+    respond(400, ['ok' => false, 'delivered' => false, 'error' => 'Target is required']);
   }
+
+  // Always generate a real random 6-digit OTP server-side
+  $code = (string)random_int(100000, 999999);
+  storeOtpCode($pdo, $channel, $target, $code);
 
   if ($channel === 'email') {
     if (!filter_var($target, FILTER_VALIDATE_EMAIL)) {
       respond(400, ['ok' => false, 'delivered' => false, 'error' => 'Invalid email']);
     }
-    $fromEmail = $cfg['from_email'] ?? 'seaorgind@gmail.com';
-    $fromName = $cfg['from_name'] ?? 'Software Employees Association (SEA)';
-    $subject = "SEA Registration Verification Code: {$code}";
-    $html = "<html><body style='font-family:Arial,sans-serif;color:#0A224E;padding:20px;'>"
-      . "<h2 style='color:#0063C6;'>SEA Portal Verification</h2>"
-      . "<p>Your one-time verification code is:</p>"
-      . "<p style='font-size:26px;font-weight:bold;letter-spacing:4px;color:#0A224E;'>{$code}</p>"
-      . "<p style='font-size:12px;color:#475569;'>Please use your active email. If you did not request this code, ignore this message.</p>"
-      . "</body></html>";
-    $headers = "MIME-Version: 1.0\r\n"
-      . "Content-Type: text/html; charset=UTF-8\r\n"
-      . "From: {$fromName} <{$fromEmail}>\r\n";
-    $sent = @mail($target, $subject, $html, $headers);
+    $subject = "SEA Registration Verification OTP: {$code}";
+    $html = "<html><body style='font-family:Arial,sans-serif;color:#0A224E;padding:24px;background:#F7F9FC;'>"
+      . "<div style='max-width:520px;margin:auto;background:#fff;padding:24px;border-radius:16px;border:1px solid #cbd5e1;'>"
+      . "<h2 style='color:#0063C6;margin-top:0;'>SEA Registration Verification</h2>"
+      . "<p>Your 6-digit one-time verification code is:</p>"
+      . "<p style='font-size:28px;font-weight:bold;letter-spacing:6px;color:#0A224E;margin:12px 0;'>{$code}</p>"
+      . "<p style='font-size:12px;color:#475569;'>This OTP expires in 10 minutes. Please use your active email. If you did not request this code, ignore this email.</p>"
+      . "</div></body></html>";
+
+    $sent = sendHtmlMail($target, $subject, $html, $cfg ?? []);
     respond(200, [
-      'ok' => true,
+      'ok' => $sent,
       'channel' => 'email',
       'delivered' => (bool)$sent,
-      'message' => $sent ? 'OTP dispatched to your active email.' : 'Email gateway unavailable; preview OTP active.',
+      'message' => $sent
+        ? 'Verification OTP sent to your email. Please check Inbox / Spam.'
+        : 'Server could not send Email OTP. Please configure domain mail or Email API in api/config.php.',
     ]);
   }
 
@@ -167,7 +317,7 @@ if ($resource === 'otp' && $itemId === 'send' && $method === 'POST') {
       'ok' => true,
       'channel' => 'whatsapp',
       'delivered' => $waSent,
-      'message' => $waSent ? 'OTP sent on WhatsApp.' : 'WhatsApp gateway returned error; preview OTP active.',
+      'message' => $waSent ? 'OTP sent on WhatsApp.' : 'WhatsApp gateway returned error.',
     ]);
   }
 
@@ -175,8 +325,27 @@ if ($resource === 'otp' && $itemId === 'send' && $method === 'POST') {
     'ok' => true,
     'channel' => 'whatsapp',
     'delivered' => false,
-    'message' => 'WhatsApp API not configured in api/config.php yet.',
+    'previewCode' => $code,
+    'message' => 'WhatsApp API token pending in api/config.php — preview OTP generated.',
   ]);
+}
+
+if ($resource === 'otp' && $itemId === 'verify' && $method === 'POST') {
+  $verifyBody = getJsonBody();
+  $channel = ($verifyBody['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp';
+  $target = trim((string)($verifyBody['target'] ?? ''));
+  $code = preg_replace('/[^0-9A-Za-z]/', '', trim((string)($verifyBody['code'] ?? '')));
+
+  if ($target === '' || strlen($code) !== 6) {
+    respond(400, ['ok' => false, 'verified' => false, 'error' => 'Please enter the valid 6-digit OTP sent to you.']);
+  }
+
+  $valid = verifyOtpCode($pdo, $channel, $target, $code);
+  if (!$valid) {
+    respond(400, ['ok' => false, 'verified' => false, 'error' => 'Invalid or expired OTP code. Please check and try again.']);
+  }
+
+  respond(200, ['ok' => true, 'verified' => true]);
 }
 
 if (!$pdo) {
@@ -201,10 +370,55 @@ try {
       'jobs' => fetchPayloadRows($pdo, 'jobs'),
       'concerns' => fetchPayloadRows($pdo, 'civic_concerns'),
       'campaigns' => fetchPayloadRows($pdo, 'campaigns'),
+      'paymentConfig' => getPaymentSettings($pdo, $cfg),
     ]);
   }
 
   $body = getJsonBody();
+
+  if ($resource === 'settings' && $itemId === 'payment') {
+    if ($method === 'GET') {
+      respond(200, ['ok' => true, 'paymentConfig' => getPaymentSettings($pdo, $cfg)]);
+    }
+    if ($method === 'POST') {
+      savePaymentSettings($pdo, $body);
+      respond(200, ['ok' => true, 'paymentConfig' => getPaymentSettings($pdo, $cfg)]);
+    }
+  }
+
+  if ($resource === 'razorpay' && $itemId === 'order' && $method === 'POST') {
+    $amountInr = (float)($body['amountInr'] ?? 0);
+    $keyId = trim((string)($cfg['razorpay_key_id'] ?? (getPaymentSettings($pdo, $cfg)['keyId'] ?? '')));
+    $keySecret = trim((string)($cfg['razorpay_key_secret'] ?? ''));
+    if ($amountInr < 1) {
+      respond(400, ['ok' => false, 'error' => 'Amount must be at least ₹1']);
+    }
+    if ($keyId !== '' && $keySecret !== '' && function_exists('curl_init')) {
+      $ch = curl_init('https://api.razorpay.com/v1/orders');
+      curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_USERPWD => "{$keyId}:{$keySecret}",
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode([
+          'amount' => (int)round($amountInr * 100),
+          'currency' => 'INR',
+          'receipt' => (string)($body['receipt'] ?? ('sea_rcpt_' . time())),
+          'notes' => $body['notes'] ?? [],
+        ]),
+        CURLOPT_TIMEOUT => 10,
+      ]);
+      $respBody = curl_exec($ch);
+      $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+      curl_close($ch);
+      $decoded = json_decode((string)$respBody, true);
+      if ($httpCode >= 200 && $httpCode < 300 && !empty($decoded['id'])) {
+        respond(200, ['ok' => true, 'orderId' => $decoded['id'], 'keyId' => $keyId]);
+      }
+      respond(502, ['ok' => false, 'error' => $decoded['error']['description'] ?? 'Failed to create Razorpay order']);
+    }
+    respond(200, ['ok' => true, 'orderId' => null, 'keyId' => $keyId]);
+  }
 
   switch ($resource) {
     case 'users':
