@@ -4,9 +4,11 @@ import { getStoredTickets, saveTicket, saveEvent } from '../services/storage';
 import { createOrderAndLaunchRazorpay } from '../services/razorpayService';
 import { downloadTicket, printTicket, sendTicketToEmail } from '../utils/ticketService';
 import {
+  formatEventDateRange,
   formatRegistrationDeadline,
   getEventCategoryPricing,
   getEventPriceSummary,
+  getEventScheduleStatus,
   isEventRegistrationClosed,
 } from '../utils/eventUtils';
 import {
@@ -74,9 +76,12 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
       : undefined;
 
     if (!existing && isEventRegistrationClosed(event)) {
+      const ended = getEventScheduleStatus(event) === 'ended';
       onShowToast(
-        'Registration Closed',
-        `Registrations for "${event.title}" closed on ${formatRegistrationDeadline(event.registrationDeadline)}.`,
+        ended ? 'Event Ended' : 'Registration Closed',
+        ended
+          ? `"${event.title}" ended on ${formatEventDateRange(event.startDate, event.endDate, event.date)}.`
+          : `Registrations for "${event.title}" closed on ${formatRegistrationDeadline(event.registrationDeadline)}.`,
         'error'
       );
       return;
@@ -107,9 +112,12 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
   const handleConfirmRSVP = async () => {
     if (!selectedEvent || !currentUser) return;
     if (isEventRegistrationClosed(selectedEvent)) {
+      const ended = getEventScheduleStatus(selectedEvent) === 'ended';
       onShowToast(
-        'Registration Closed',
-        `Registrations closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
+        ended ? 'Event Ended' : 'Registration Closed',
+        ended
+          ? `"${selectedEvent.title}" ended on ${formatEventDateRange(selectedEvent.startDate, selectedEvent.endDate, selectedEvent.date)}.`
+          : `Registrations closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
         'error'
       );
       return;
@@ -303,7 +311,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                     <div className="absolute bottom-3 left-3.5 right-3.5 text-white">
                       <p className="text-xs font-semibold text-blue-300 flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-sky-400" />
-                        <span>{event.date}</span>
+                        <span>{formatEventDateRange(event.startDate, event.endDate, event.date)}</span>
                         <span>&bull;</span>
                         <Clock className="w-3.5 h-3.5 text-slate-300" />
                         <span>{event.time}</span>
@@ -412,7 +420,11 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                       className="w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 bg-slate-200 cursor-not-allowed flex items-center justify-center gap-2"
                     >
                       <Clock className="w-4 h-4" />
-                      <span>Registration Closed</span>
+                      <span>
+                        {getEventScheduleStatus(event) === 'ended'
+                          ? 'Event Ended'
+                          : 'Registration Closed'}
+                      </span>
                     </button>
                   ) : (
                     <button

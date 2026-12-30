@@ -40,8 +40,11 @@ import {
   downloadDonationReceipt,
 } from '../utils/donationReceiptService';
 import {
+  formatEventDateRange,
   formatRegistrationDeadline,
+  getEventDateRange,
   getEventPriceSummary,
+  getEventScheduleStatus,
   isEventRegistrationClosed,
   splitIsoDateTime,
 } from '../utils/eventUtils';
@@ -321,7 +324,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [editingEventRsvpCount, setEditingEventRsvpCount] = useState<number>(0);
   const [eventTitle, setEventTitle] = useState('');
   const [eventCategory, setEventCategory] = useState<EventItem['category']>('Tech Talk');
-  const [eventDate, setEventDate] = useState('');
+  const [eventStartDate, setEventStartDate] = useState('');
+  const [eventEndDate, setEventEndDate] = useState('');
   const [eventStartTime, setEventStartTime] = useState('10:00');
   const [eventEndTime, setEventEndTime] = useState('13:00');
   const [eventRegDeadlineDate, setEventRegDeadlineDate] = useState('');
@@ -627,7 +631,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEditingEventRsvpCount(0);
     setEventTitle('');
     setEventCategory('Tech Talk');
-    setEventDate('');
+    setEventStartDate('');
+    setEventEndDate('');
     setEventStartTime('10:00');
     setEventEndTime('13:00');
     setEventRegDeadlineDate('');
@@ -653,7 +658,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEditingEventRsvpCount(evt.rsvpCount || 0);
     setEventTitle(evt.title);
     setEventCategory(evt.category);
-    setEventDate(parseReadableDateToIso(evt.date));
+    const { startDate, endDate } = getEventDateRange(evt);
+    setEventStartDate(startDate);
+    setEventEndDate(endDate || startDate);
     const parsedTimes = parseTimeRangeTo24h(evt.time || '');
     setEventStartTime(parsedTimes.start);
     setEventEndTime(parsedTimes.end);
@@ -719,6 +726,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     if (!eventTitle.trim()) return;
 
+    if (eventEndDate && eventStartDate && eventEndDate < eventStartDate) {
+      onShowToast(
+        'Invalid Date Range',
+        'Event End Date cannot be earlier than Event Start Date.',
+        'error'
+      );
+      return;
+    }
+
     const cleanCategories =
       eventType === 'paid'
         ? eventPricingCategories
@@ -750,7 +766,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setIsSubmittingEvent(true);
     const isEditing = Boolean(editingEventId);
     const eventId = editingEventId || `evt-${Date.now()}`;
-    const formattedDate = eventDate ? formatDateToReadable(eventDate) : 'Upcoming Date';
+    const resolvedEndDate =
+      eventEndDate && (!eventStartDate || eventEndDate >= eventStartDate)
+        ? eventEndDate
+        : eventStartDate;
+    const formattedDate = formatEventDateRange(eventStartDate, resolvedEndDate, 'Upcoming Date');
     const formattedTime = formatTimeRange(eventStartTime, eventEndTime);
     const registrationDeadline = eventRegDeadlineDate
       ? `${eventRegDeadlineDate}T${eventRegDeadlineTime || '23:59'}`
@@ -770,6 +790,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       description: eventDescription.trim() || 'Join SEA community members for this session.',
       category: eventCategory,
       date: formattedDate,
+      startDate: eventStartDate || undefined,
+      endDate: resolvedEndDate || undefined,
       time: formattedTime,
       registrationDeadline,
       youtubeUrl: eventYoutubeUrl.trim() || undefined,
@@ -1743,15 +1765,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-[#0A224E] mb-1.5 flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-[#0063C6]" />
-                        <span>Event Date (Select Date) *</span>
+                        <span>Event Date Range (Select Dates) *</span>
                       </label>
-                      <input
-                        type="date"
-                        required
-                        value={eventDate}
-                        onChange={(e) => setEventDate(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#F7F9FC] border border-slate-300 text-sm text-[#0A224E]"
-                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">Start Date *</span>
+                          <input
+                            type="date"
+                            required
+                            value={eventStartDate}
+                            onChange={(e) => {
+                              const nextStart = e.target.value;
+                              setEventStartDate(nextStart);
+                              if (!eventEndDate || (nextStart && eventEndDate < nextStart)) {
+                                setEventEndDate(nextStart);
+                              }
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-[#F7F9FC] border border-slate-300 text-xs text-[#0A224E]"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">End Date</span>
+                          <input
+                            type="date"
+                            min={eventStartDate || undefined}
+                            value={eventEndDate}
+                            onChange={(e) => setEventEndDate(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-[#F7F9FC] border border-slate-300 text-xs text-[#0A224E]"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     <div>
@@ -2205,11 +2248,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             />
                             <div className="min-w-0 flex-1">
                               <span className="text-[10px] font-bold text-[#FF6600] uppercase">
-                                {evt.category} &bull; {evt.date} &bull; {getEventPriceSummary(evt)}
+                                {evt.category} &bull; {formatEventDateRange(evt.startDate, evt.endDate, evt.date)} &bull; {getEventPriceSummary(evt)}
                                 {evt.pricingCategories && evt.pricingCategories.length > 0
                                   ? ` (${evt.pricingCategories.length} categories)`
                                   : ''}
                                 {evt.membersOnly ? ' • Members Only' : ''}
+                                {getEventScheduleStatus(evt) === 'ongoing' ? ' • Live Now' : ''}
+                                {getEventScheduleStatus(evt) === 'ended' ? ' • Ended' : ''}
                               </span>
                               <h4 className="text-xs font-extrabold text-[#0A224E] truncate mt-0.5">
                                 {evt.title}

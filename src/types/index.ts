@@ -130,6 +130,8 @@ export interface EventItem {
     | 'Career'
     | 'Networking';
   date: string;
+  startDate?: string; // ISO YYYY-MM-DD
+  endDate?: string; // ISO YYYY-MM-DD
   time: string;
   registrationDeadline?: string;
   youtubeUrl?: string;

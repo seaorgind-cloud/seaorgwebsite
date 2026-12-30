@@ -15,6 +15,7 @@ import {
   getFacebookPostLogs,
   postEventToFacebook,
 } from '../services/facebookService';
+import { formatEventDateRange } from '../utils/eventUtils';
 import {
   X,
   PlusCircle,
@@ -86,7 +87,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   // EVENT FORM STATE
   const [eventTitle, setEventTitle] = useState('');
   const [eventCategory, setEventCategory] = useState<EventItem['category']>('Tech Talk');
-  const [eventDate, setEventDate] = useState(''); // YYYY-MM-DD
+  const [eventStartDate, setEventStartDate] = useState(''); // YYYY-MM-DD
+  const [eventEndDate, setEventEndDate] = useState(''); // YYYY-MM-DD
   const [eventStartTime, setEventStartTime] = useState('10:00'); // HH:MM
   const [eventEndTime, setEventEndTime] = useState('13:00'); // HH:MM
   const [eventLocation, setEventLocation] = useState('');
@@ -136,10 +138,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       alert('Please enter an event title.');
       return;
     }
+    if (eventEndDate && eventStartDate && eventEndDate < eventStartDate) {
+      onShowToast('Invalid Date Range', 'Event End Date cannot be earlier than Event Start Date.', 'error');
+      return;
+    }
 
     setIsSubmittingEvent(true);
     const eventId = `evt-${Date.now()}`;
-    const formattedDate = eventDate ? formatDateToReadable(eventDate) : 'Upcoming Weekend';
+    const resolvedEndDate =
+      eventEndDate && (!eventStartDate || eventEndDate >= eventStartDate)
+        ? eventEndDate
+        : eventStartDate;
+    const formattedDate = formatEventDateRange(eventStartDate, resolvedEndDate, 'Upcoming Weekend');
     const formattedTime = formatTimeRange(eventStartTime, eventEndTime);
 
     const newEvent: EventItem = {
@@ -147,6 +157,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       title: eventTitle.trim(),
       category: eventCategory,
       date: formattedDate,
+      startDate: eventStartDate || undefined,
+      endDate: resolvedEndDate || undefined,
       time: formattedTime,
       location: eventLocation.trim() || 'Online Hybrid Stream',
       isOnline: eventIsOnline || eventLocation.toLowerCase().includes('online'),
@@ -197,7 +209,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     // Reset Form - Clear all fields
     setEventTitle('');
     setEventCategory('Tech Talk');
-    setEventDate('');
+    setEventStartDate('');
+    setEventEndDate('');
     setEventStartTime('10:00');
     setEventEndTime('13:00');
     setEventLocation('');
@@ -341,8 +354,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <button
             onClick={() => setActiveTab('events')}
             className={`py-3 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${activeTab === 'events'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
           >
             <Calendar className="w-4 h-4" />
@@ -352,8 +365,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <button
             onClick={() => setActiveTab('campaigns')}
             className={`py-3 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${activeTab === 'campaigns'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
           >
             <HeartHandshake className="w-4 h-4" />
@@ -363,8 +376,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <button
             onClick={() => setActiveTab('news')}
             className={`py-3 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${activeTab === 'news'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
           >
             <Newspaper className="w-4 h-4" />
@@ -374,8 +387,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <button
             onClick={() => setActiveTab('facebook')}
             className={`py-3 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${activeTab === 'facebook'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
           >
             <Share2 className="w-4 h-4 text-blue-600" />
@@ -385,8 +398,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           <button
             onClick={() => setActiveTab('members')}
             className={`py-3 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${activeTab === 'members'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
           >
             <Users className="w-4 h-4" />
@@ -454,8 +467,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       type="button"
                       onClick={() => setEventType('free')}
                       className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${eventType === 'free'
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20'
-                          : 'border-slate-200 text-slate-600'
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20'
+                        : 'border-slate-200 text-slate-600'
                         }`}
                     >
                       Free RSVP
@@ -464,8 +477,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       type="button"
                       onClick={() => setEventType('paid')}
                       className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${eventType === 'paid'
-                          ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
-                          : 'border-slate-200 text-slate-600'
+                        ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
+                        : 'border-slate-200 text-slate-600'
                         }`}
                     >
                       Paid Ticket
@@ -490,15 +503,36 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Event Date (Select Date) *</span>
+                    <span>Event Date Range (Select Dates) *</span>
                   </label>
-                  <input
-                    type="date"
-                    required
-                    value={eventDate}
-                    onChange={(e) => setEventDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[10px] text-slate-500 block mb-0.5">Start Date *</span>
+                      <input
+                        type="date"
+                        required
+                        value={eventStartDate}
+                        onChange={(e) => {
+                          const nextStart = e.target.value;
+                          setEventStartDate(nextStart);
+                          if (!eventEndDate || (nextStart && eventEndDate < nextStart)) {
+                            setEventEndDate(nextStart);
+                          }
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 block mb-0.5">End Date</span>
+                      <input
+                        type="date"
+                        min={eventStartDate || undefined}
+                        value={eventEndDate}
+                        onChange={(e) => setEventEndDate(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div>
@@ -993,8 +1027,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         <td className="p-3">
                           <span
                             className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] ${m.tier === 'premium'
-                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                                : 'bg-slate-100 text-slate-700'
+                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                              : 'bg-slate-100 text-slate-700'
                               }`}
                           >
                             {m.tier} (₹{m.tier === 'premium' ? '1,000' : '200'})

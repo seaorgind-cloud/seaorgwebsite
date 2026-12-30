@@ -8,9 +8,12 @@ import { MemberAuthGate } from '../components/MemberAuthGate';
 import { ActiveEmailNotice } from '../components/ActiveEmailNotice';
 import { EditorialPageBanner } from './AboutAndWhatWeDoPages';
 import {
+  buildEventIcsContent,
+  formatEventDateRange,
   formatRegistrationDeadline,
   getEventCategoryPricing,
   getEventPriceSummary,
+  getEventScheduleStatus,
   isEventRegistrationClosed,
 } from '../utils/eventUtils';
 import {
@@ -152,9 +155,12 @@ export const EventsPage: React.FC<EventsPageProps> = ({
     if (!selectedEvent) return;
 
     if (isEventRegistrationClosed(selectedEvent)) {
+      const ended = getEventScheduleStatus(selectedEvent) === 'ended';
       onShowToast(
-        'Registration Closed',
-        `Registration for "${selectedEvent.title}" closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
+        ended ? 'Event Ended' : 'Registration Closed',
+        ended
+          ? `"${selectedEvent.title}" ended on ${formatEventDateRange(selectedEvent.startDate, selectedEvent.endDate, selectedEvent.date)}.`
+          : `Registration for "${selectedEvent.title}" closed on ${formatRegistrationDeadline(selectedEvent.registrationDeadline)}.`,
         'error'
       );
       return;
@@ -278,19 +284,7 @@ export const EventsPage: React.FC<EventsPageProps> = ({
   };
 
   const handleDownloadIcs = (evt: EventItem) => {
-    const ics = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//SEA//Events//EN',
-      'BEGIN:VEVENT',
-      `SUMMARY:${evt.title}`,
-      `DESCRIPTION:${evt.description}`,
-      `LOCATION:${evt.location}`,
-      'DTSTART:20270110T053000Z',
-      'DTEND:20270110T073000Z',
-      'END:VEVENT',
-      'END:VCALENDAR',
-    ].join('\r\n');
+    const ics = buildEventIcsContent(evt);
     const blob = new Blob([ics], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -344,7 +338,8 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                   </p>
                   <div className="flex flex-wrap gap-4 text-xs font-semibold text-[#0A224E] pt-1">
                     <span className="flex items-center gap-1.5">
-                      <Calendar className="w-4 h-4 text-[#0063C6]" /> {featuredEvent.date}
+                      <Calendar className="w-4 h-4 text-[#0063C6]" />{' '}
+                      {formatEventDateRange(featuredEvent.startDate, featuredEvent.endDate, featuredEvent.date)}
                     </span>
                     <span className="flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-[#FF6600]" /> {featuredEvent.time}
@@ -377,7 +372,11 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                         : 'bg-[#0063C6] hover:bg-[#0052A3] text-white'
                     }`}
                   >
-                    {isEventRegistrationClosed(featuredEvent) ? 'Registration Closed' : 'Register'}
+                    {isEventRegistrationClosed(featuredEvent)
+                      ? getEventScheduleStatus(featuredEvent) === 'ended'
+                        ? 'Event Ended'
+                        : 'Registration Closed'
+                      : 'Register'}
                   </button>
                   <button
                     onClick={() => handleDownloadIcs(featuredEvent)}
@@ -520,7 +519,18 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                       <p className="text-xs text-slate-600 line-clamp-2">{evt.description}</p>
                       <div className="text-xs text-slate-600 space-y-1 pt-1">
                         <p className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-[#0063C6]" /> {evt.date}
+                          <Calendar className="w-3.5 h-3.5 text-[#0063C6]" />{' '}
+                          {formatEventDateRange(evt.startDate, evt.endDate, evt.date)}
+                          {getEventScheduleStatus(evt) === 'ongoing' && (
+                            <span className="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                              Live Now
+                            </span>
+                          )}
+                          {getEventScheduleStatus(evt) === 'ended' && (
+                            <span className="ml-1 px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold">
+                              Ended
+                            </span>
+                          )}
                         </p>
                         <p className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-[#FF6600]" /> {evt.time}
@@ -552,7 +562,11 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                           : 'bg-[#0063C6] hover:bg-[#0052A3] text-white'
                       }`}
                     >
-                      {isEventRegistrationClosed(evt) ? 'Registration Closed' : 'Register'}
+                      {isEventRegistrationClosed(evt)
+                        ? getEventScheduleStatus(evt) === 'ended'
+                          ? 'Event Ended'
+                          : 'Registration Closed'
+                        : 'Register'}
                     </button>
                     <button
                       onClick={() => onNavigate('volunteer')}
@@ -595,7 +609,7 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                   {filteredEvents.map((evt) => (
                     <tr key={evt.id} className="hover:bg-[#F7F9FC]">
                       <td className="py-4 px-5 font-bold text-[#0A224E] whitespace-nowrap">
-                        {evt.date}
+                        {formatEventDateRange(evt.startDate, evt.endDate, evt.date)}
                         <div className="text-[11px] font-normal text-slate-500">{evt.time}</div>
                       </td>
                       <td className="py-4 px-5">
@@ -631,7 +645,11 @@ export const EventsPage: React.FC<EventsPageProps> = ({
                               : 'bg-[#0063C6] text-white'
                           }`}
                         >
-                          {isEventRegistrationClosed(evt) ? 'Closed' : 'Register'}
+                          {isEventRegistrationClosed(evt)
+                            ? getEventScheduleStatus(evt) === 'ended'
+                              ? 'Ended'
+                              : 'Closed'
+                            : 'Register'}
                         </button>
                       </td>
                     </tr>
@@ -698,7 +716,9 @@ export const EventsPage: React.FC<EventsPageProps> = ({
             </button>
 
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF6600]">
-              {selectedEvent.category} &bull; {selectedEvent.date} &bull; {selectedEvent.time}
+              {selectedEvent.category} &bull;{' '}
+              {formatEventDateRange(selectedEvent.startDate, selectedEvent.endDate, selectedEvent.date)} &bull;{' '}
+              {selectedEvent.time}
             </span>
             <h3 className="text-2xl font-extrabold text-[#0A224E]">{selectedEvent.title}</h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
@@ -759,11 +779,31 @@ export const EventsPage: React.FC<EventsPageProps> = ({
               <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 space-y-2">
                 <p className="text-xs sm:text-sm font-extrabold text-rose-800 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-rose-600" />
-                  <span>Registrations Closed</span>
+                  <span>
+                    {getEventScheduleStatus(selectedEvent) === 'ended'
+                      ? 'Event Ended'
+                      : 'Registrations Closed'}
+                  </span>
                 </p>
                 <p className="text-xs text-rose-700 leading-relaxed">
-                  Online registration for <strong>{selectedEvent.title}</strong> closed on{' '}
-                  <strong>{formatRegistrationDeadline(selectedEvent.registrationDeadline)}</strong>.
+                  {getEventScheduleStatus(selectedEvent) === 'ended' ? (
+                    <>
+                      <strong>{selectedEvent.title}</strong> ended on{' '}
+                      <strong>
+                        {formatEventDateRange(
+                          selectedEvent.startDate,
+                          selectedEvent.endDate,
+                          selectedEvent.date
+                        )}
+                      </strong>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Online registration for <strong>{selectedEvent.title}</strong> closed on{' '}
+                      <strong>{formatRegistrationDeadline(selectedEvent.registrationDeadline)}</strong>.
+                    </>
+                  )}
                 </p>
               </div>
             ) : registeredMsg ? (
